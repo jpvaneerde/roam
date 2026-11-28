@@ -47,6 +47,10 @@ class Cast implements RemoteTarget {
   private loading = false;
   private resyncTimer: number | undefined;
   private appending = false;
+  /** Checks that the device really starts after we load something. */
+  private watchdog: number | undefined;
+  private started_ok = false;
+  private warned = false;
 
   init() {
     if (this.ctx || IOS || !/Chrome|Chromium|Edg\//.test(navigator.userAgent) || !window.isSecureContext) return;
@@ -117,6 +121,7 @@ class Cast implements RemoteTarget {
   }
 
   private ended() {
+    clearTimeout(this.watchdog);
     this.active = false;
     this.device = '';
     this.loaded = [];
@@ -127,6 +132,9 @@ class Cast implements RemoteTarget {
   private sync() {
     if (!this.active || !this.rp) return;
     const state = this.rp.playerState as string | null;
+    if (state === 'PLAYING' || state === 'BUFFERING' || state === 'PAUSED') this.started_ok = true;
+    const idle = this.media()?.idleReason as string | undefined;
+    if (state === 'IDLE' && idle === 'ERROR') this.failed();
     player.remoteState({
       position: this.rp.currentTime ?? 0,
       playing: state === 'PLAYING' || state === 'BUFFERING',
@@ -165,6 +173,49 @@ class Cast implements RemoteTarget {
     });
   }
 
+  /** The device didn't play what we sent: almost always it can't fetch the song from Roam. */
+  private failed() {
+    if (this.warned) return;
+    this.warned = true;
+    toast.show(
+      `${this.device || 'The cast device'} couldn't play the song. It downloads it from ${location.origin} by itself, so that address must work from your home network (Chromecasts use Google's DNS, 8.8.8.8). See Roam's README → Casting.`,
+      'error',
+    );
+  }
+
+  private watch() {
+    clearTimeout(this.watchdog);
+    this.started_ok = false;
+    this.warned = false;
+    this.watchdog = window.setTimeout(() => {
+      if (this.active && !this.started_ok) this.failed();
+    }, 15_000);
+  }
+
+  /** Send the queue: the current way (LoadRequest with queueData), else the older queueLoad. */
+  private async send(items: Any[], at: number, autoplay: boolean) {
+    const sess = this.session();
+    const m = this.chrome.cast.media;
+    try {
+      const req = new m.LoadRequest(items[0].media);
+      req.autoplay = autoplay;
+      if (at > 0) req.currentTime = at;
+      const q = new m.QueueData();
+      q.items = items;
+      q.startIndex = 0;
+      q.repeatMode = m.RepeatMode.OFF;
+      req.queueData = q;
+      const err = await sess.loadMedia(req);
+      if (err) throw err;
+    } catch (first) {
+      console.warn('Cast loadMedia with a queue failed, trying queueLoad:', first);
+      const req = new m.QueueLoadRequest(items);
+      req.startIndex = 0;
+      req.repeatMode = m.RepeatMode.OFF;
+      await new Promise<void>((resolve, reject) => sess.getSessionObj().queueLoad(req, () => resolve(), (e: Any) => reject(e)));
+    }
+  }
+
   /* ---------- RemoteTarget ---------- */
 
   async loadFrom(index: number, at: number, autoplay: boolean) {
@@ -176,15 +227,16 @@ class Cast implements RemoteTarget {
     try {
       const items = await this.items(tracks);
       if (!items.length) throw new Error('Nothing to cast.');
-      if (at > 0 && this.modes.get(tracks[0].id) === 'direct') items[0].startTime = at;
-      const req = new this.chrome.cast.media.QueueLoadRequest(items);
-      req.startIndex = 0;
-      req.repeatMode = this.chrome.cast.media.RepeatMode.OFF;
-      await new Promise<void>((resolve, reject) => sess.getSessionObj().queueLoad(req, () => resolve(), (e: Any) => reject(e)));
+      const start = at > 0 && this.modes.get(tracks[0].id) === 'direct' ? at : 0;
+      if (start) items[0].startTime = start;
+      this.watch();
+      await this.send(items, start, true);
       this.loaded = tracks.map((t) => t.id);
       if (!autoplay) this.pause();
     } catch (e) {
-      toast.show(`Casting failed: ${(e as { description?: string })?.description ?? (e as Error)?.message ?? 'unknown error'}`, 'error');
+      clearTimeout(this.watchdog);
+      const why = (e as { description?: string; code?: string })?.description ?? (e as { code?: string })?.code ?? (e as Error)?.message ?? String(e);
+      toast.show(`Casting failed: ${why}`, 'error');
     } finally {
       this.loading = false;
     }

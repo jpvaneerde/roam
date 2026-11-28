@@ -84,6 +84,23 @@ browser ──https──▶ roam pod (Node: Hono API + built Svelte app, ffmpeg
 - `src/` — the Svelte 5 app. `lib/player.svelte.ts` is the player, `lib/look.ts` applies theme/accent/density.
 - `scripts/mock-plex.ts` — a small fake Plex server with test tones, for development and CI.
 
+## Casting: when a Chromecast stays silent
+
+The phone only tells the Chromecast what to play; the Chromecast downloads the songs from `PUBLIC_URL`
+(roam.jplay.cloud) itself, with signed links. So that address must work **from the Chromecast**:
+
+1. **Public DNS.** Chromecasts usually ask Google's DNS (8.8.8.8), not your router. Check from any PC:
+   `nslookup roam.jplay.cloud 8.8.8.8` must give an address (the record at Strato, not only a static DNS record
+   on the MikroTik).
+2. **Reaching your public IP from inside.** If that address is your public IP, the router must send traffic from the
+   home network to it back in (hairpin NAT). On the MikroTik: the port-443 `dstnat` rule should match
+   `dst-address=<public IP>` (not only `in-interface=WAN`), plus a `srcnat` `masquerade` rule for LAN→LAN traffic.
+   Test from a PC at home: `curl -I https://roam.jplay.cloud/healthz`, with your normal DNS and with
+   `--resolve roam.jplay.cloud:443:<public IP>`.
+3. **The pod log** shows every song a cast device fetches:
+   `kubectl -n roam logs deploy/roam | grep "fetched by a Chromecast"`. Nothing there after casting = the Chromecast
+   never reached Roam (1 or 2). Lines there but no sound = tell Claude what they say.
+
 ## Run it locally
 
 ```sh

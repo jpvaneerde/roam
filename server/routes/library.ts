@@ -1,6 +1,6 @@
 import { Hono } from 'hono';
 import { HTTPException } from 'hono/http-exception';
-import { currentUser, requireUser, type Env, type User } from '../auth.ts';
+import { clientIp, currentUser, requireUser, type Env, type User } from '../auth.ts';
 import { signature, verify } from '../sign.ts';
 import { PUBLIC_URL } from '../config.ts';
 import { all, get, now, run } from '../db.ts';
@@ -13,6 +13,18 @@ import { contentType, direct, plan, transcode, type Plan } from '../stream.ts';
 
 export const library = new Hono<Env>();
 
+// Cast devices fetch songs with signed links: log it (once a minute per song), so "does the
+// Chromecast even reach Roam?" can be answered from the pod's log.
+const lastLogged = new Map<string, number>();
+function logDevice(ua: string, ip: string, track: string, range: string | undefined) {
+  const key = `${ip}|${track}`;
+  if (Date.now() - (lastLogged.get(key) ?? 0) < 60_000) return;
+  lastLogged.set(key, Date.now());
+  if (lastLogged.size > 500) lastLogged.clear();
+  const who = /CrKey/.test(ua) ? 'Chromecast' : /AppleCoreMedia|AirPlay/i.test(ua) ? 'AirPlay device' : 'device';
+  console.log(`Stream ${track} fetched by a ${who} at ${ip} with a signed link${range ? ` (${range})` : ''}: ${ua.slice(0, 80)}`);
+}
+
 // Streams and pictures also open with a signed link (cast devices have no login cookie).
 library.use(async (c, next) => {
   const m = /^\/api\/(stream\/[^/]+|art)$/.exec(c.req.path);
@@ -24,6 +36,7 @@ library.use(async (c, next) => {
     if (!user) throw new HTTPException(403, { message: 'This link has expired.' });
     c.set('user', user);
     c.header('Access-Control-Allow-Origin', '*');
+    if (m[1] !== 'art') logDevice(c.req.header('user-agent') ?? '', clientIp(c), m[1].slice(7), c.req.header('range'));
     return next();
   }
   return requireUser(c, next);
