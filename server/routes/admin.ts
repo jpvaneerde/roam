@@ -2,7 +2,8 @@ import { Hono } from 'hono';
 import { HTTPException } from 'hono/http-exception';
 import { canInvite, endAllSessions, newInviteCode, normalizeInviteCode, requireAdmin, requireUser, type Env, type Invite } from '../auth.ts';
 import { all, get, now, run } from '../db.ts';
-import { INVITE_DAYS, PUBLIC_URL } from '../config.ts';
+import { INVITE_DAYS, PUBLIC_URL, googleProvider, microsoftProvider } from '../config.ts';
+import { checkDiscovery, redirectUri } from '../oidc.ts';
 import { adminView, settings, updateSettings } from '../settings.ts';
 import { checkPin, createPin, listServers, PlexSource } from '../sources/plex.ts';
 import { forgetLibraries } from './library.ts';
@@ -83,6 +84,33 @@ admin.post('/plex/pin/:id/use', async (c) => {
   pins.delete(Number(c.req.param('id')));
   forgetLibraries();
   return c.json({ settings: adminView(next) });
+});
+
+/* ---------- single sign-on ---------- */
+
+/** Where each provider must send people back to (register these with Google / Entra). */
+admin.get('/oidc/info', (c) =>
+  c.json({
+    redirect: {
+      google: redirectUri(googleProvider('', '')),
+      microsoft: redirectUri(microsoftProvider('', '', 'common')),
+    },
+    origin: PUBLIC_URL,
+  }),
+);
+
+/** Check the provider can be reached with these settings (the form's, or the saved ones). */
+admin.post('/oidc/test', async (c) => {
+  const b = await c.req.json<{ id?: string; tenant?: string; clientId?: string }>();
+  const o = settings().oidc;
+  if (b.id !== 'google' && b.id !== 'microsoft') throw bad('Unknown provider.');
+  const p = b.id === 'google' ? googleProvider(b.clientId || o.google.clientId, '') : microsoftProvider(b.clientId || o.microsoft.clientId, '', (b.tenant || o.microsoft.tenant).trim());
+  try {
+    const d = await checkDiscovery(p);
+    return c.json({ ok: true, issuer: d.issuer });
+  } catch (e) {
+    return c.json({ ok: false, error: (e as Error).message });
+  }
 });
 
 /* ---------- people ---------- */

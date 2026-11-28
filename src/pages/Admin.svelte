@@ -11,6 +11,10 @@
     plex: { url: string; token: string; libraries: string[]; scrobble: boolean; clientId: string; hasToken: boolean; tokenFromEnv: boolean; urlFromEnv: boolean };
     streaming: { allowOriginal: boolean; defaultQuality: Quality; format: 'mp3' | 'aac' | 'opus'; bitrates: { low: number; medium: number; high: number }; allowDownload: boolean };
     access: { usersCanInvite: boolean };
+    oidc: {
+      google: { enabled: boolean; clientId: string; clientSecret: string; hasSecret: boolean; fromEnv: boolean };
+      microsoft: { enabled: boolean; clientId: string; clientSecret: string; tenant: string; hasSecret: boolean; fromEnv: boolean };
+    };
     features: { search: boolean; recentlyPlayed: boolean; turntable: boolean; lyrics: boolean; browseSongs: boolean; genres: boolean; mixes: boolean; cast: boolean };
     lyrics: { lrclib: boolean };
   }
@@ -32,6 +36,7 @@
     { id: 'look', label: 'Name & look' },
     { id: 'streaming', label: 'Streaming' },
     { id: 'features', label: 'Features' },
+    { id: 'signin', label: 'Sign-in' },
     { id: 'people', label: 'People' },
   ];
   const tab = $derived(router.path.split('/')[2] || 'server');
@@ -47,6 +52,13 @@
   let pickServer = $state(0);
   let pickUrl = $state('');
   let users = $state<UserRow[]>([]);
+  let oidcInfo = $state<{ redirect: { google: string; microsoft: string }; origin: string } | null>(null);
+  let secrets = $state({ google: '', microsoft: '' });
+  let oidcTest = $state<Record<string, { ok: boolean; issuer?: string; error?: string } | null>>({ google: null, microsoft: null });
+  let copied = $state('');
+  // Microsoft: which accounts may sign in.
+  let msMode = $state<'common' | 'organizations' | 'consumers' | 'tenant'>('common');
+  let msTenant = $state('');
   let allInvites = $state<InviteView[]>([]);
 
   async function load() {
@@ -57,12 +69,53 @@
 
   onMount(async () => {
     await load();
+    if (s) {
+      const t = s.oidc.microsoft.tenant;
+      msMode = ['common', 'organizations', 'consumers'].includes(t) ? (t as typeof msMode) : 'tenant';
+      msTenant = msMode === 'tenant' ? t : '';
+    }
     if (s?.plex.hasToken && s.plex.url) void runTest();
   });
 
   $effect(() => {
     if (tab === 'people') void loadPeople();
+    if (tab === 'signin' && !oidcInfo) api.get<typeof oidcInfo>('/admin/oidc/info').then((r) => (oidcInfo = r));
   });
+
+  async function saveOidc() {
+    if (!s) return;
+    s.oidc.microsoft.tenant = msMode === 'tenant' ? msTenant.trim() : msMode;
+    busy = true;
+    msg = null;
+    try {
+      const patch = {
+        oidc: {
+          google: { ...$state.snapshot(s.oidc.google), clientSecret: secrets.google },
+          microsoft: { ...$state.snapshot(s.oidc.microsoft), clientSecret: secrets.microsoft },
+        },
+      };
+      s = (await api.patch<{ settings: AdminSettings }>('/admin/settings', patch)).settings;
+      secrets = { google: '', microsoft: '' };
+      msg = { ok: true, text: 'Saved. The sign-in buttons show on the login page right away.' };
+      await session.load();
+    } catch (e) {
+      msg = { ok: false, text: (e as Error).message };
+    } finally {
+      busy = false;
+    }
+  }
+
+  async function testOidc(id: 'google' | 'microsoft') {
+    if (!s) return;
+    oidcTest[id] = null;
+    oidcTest[id] = await api.post('/admin/oidc/test', { id, clientId: s.oidc[id].clientId, tenant: msMode === 'tenant' ? msTenant : msMode });
+  }
+
+  async function copy(text: string) {
+    await navigator.clipboard.writeText(text);
+    copied = text;
+    setTimeout(() => (copied = ''), 2000);
+  }
 
   async function save(groups: (keyof AdminSettings)[]) {
     if (!s) return;
@@ -330,6 +383,101 @@
     <label class="check"><input type="checkbox" bind:checked={s.lyrics.lrclib} disabled={!s.features.lyrics} /><span>Look up missing lyrics at LRCLIB<small class="muted">Free online lyrics database (lrclib.net). Sends the artist, title, album and length of songs without lyrics there; answers are kept, so each song is looked up once.</small></span></label>
     <div><button class="btn primary" onclick={() => save(['features', 'access', 'lyrics'])} disabled={busy}>Save</button></div>
   </section>
+{:else if tab === 'signin'}
+  <section class="card pad">
+    <h2>Sign-in with Google and Microsoft</h2>
+    <p class="muted">
+      People can sign in with these instead of a password. New people still need an invite: they open their invite link and choose
+      Google or Microsoft there. Existing accounts link them under Settings → Account.
+    </p>
+    {#if oidcInfo && !oidcInfo.origin.startsWith('https://')}
+      <p class="notice error">Roam's address is {oidcInfo.origin}. Google and Microsoft only send people back to https addresses (localhost aside): set PUBLIC_URL to the https address first.</p>
+    {/if}
+  </section>
+
+  <section class="card pad">
+    <div class="prov-head">
+      <h2>Google</h2>
+      <label class="check"><input type="checkbox" bind:checked={s.oidc.google.enabled} disabled={s.oidc.google.fromEnv} /><span>On</span></label>
+    </div>
+    {#if s.oidc.google.fromEnv}<p class="notice">Set by environment variables on the server (OIDC_GOOGLE_…); those win over this form.</p>{/if}
+    <details class="how">
+      <summary>How to get a client ID and secret</summary>
+      <ol>
+        <li>Open <a href="https://console.cloud.google.com/apis/credentials" target="_blank" rel="noopener">Google Cloud Console → APIs &amp; Services → Credentials</a> (make or pick a project).</li>
+        <li>If asked, set up the <strong>OAuth consent screen</strong>: External, app name "{session.site?.branding.name ?? 'Roam'}", your email. Scopes: <code>openid</code>, <code>email</code>, <code>profile</code>. Publish it (or add testers).</li>
+        <li><strong>Create credentials → OAuth client ID</strong>, type <strong>Web application</strong>.</li>
+        <li>Under <strong>Authorized redirect URIs</strong> add the address below. Save.</li>
+        <li>Copy the <strong>Client ID</strong> and <strong>Client secret</strong> into this form.</li>
+      </ol>
+    </details>
+    {#if oidcInfo}
+      <div class="field">
+        <span>Redirect URI</span>
+        <div class="copyrow"><code>{oidcInfo.redirect.google}</code><button class="btn small" onclick={() => copy(oidcInfo!.redirect.google)}>{copied === oidcInfo.redirect.google ? 'Copied' : 'Copy'}</button></div>
+      </div>
+    {/if}
+    <label class="field"><span>Client ID</span><input bind:value={s.oidc.google.clientId} placeholder="1234567890-abc….apps.googleusercontent.com" disabled={s.oidc.google.fromEnv} autocomplete="off" /></label>
+    <label class="field">
+      <span>Client secret {s.oidc.google.hasSecret ? '(saved: leave empty to keep it)' : ''}</span>
+      <input type="password" bind:value={secrets.google} placeholder={s.oidc.google.hasSecret ? '••••••••••••' : 'GOCSPX-…'} disabled={s.oidc.google.fromEnv} autocomplete="off" />
+    </label>
+    <div class="row-gap">
+      <button class="btn" onclick={() => testOidc('google')}>Test</button>
+      <button class="btn primary" onclick={saveOidc} disabled={busy}>Save</button>
+    </div>
+    {#if oidcTest.google}
+      <p class="notice {oidcTest.google.ok ? 'ok' : 'error'}">{oidcTest.google.ok ? `Reached Google (${oidcTest.google.issuer}). After saving, try it: Settings → Account → Link Google.` : oidcTest.google.error}</p>
+    {/if}
+  </section>
+
+  <section class="card pad">
+    <div class="prov-head">
+      <h2>Microsoft (Entra ID)</h2>
+      <label class="check"><input type="checkbox" bind:checked={s.oidc.microsoft.enabled} disabled={s.oidc.microsoft.fromEnv} /><span>On</span></label>
+    </div>
+    {#if s.oidc.microsoft.fromEnv}<p class="notice">Set by environment variables on the server (OIDC_MICROSOFT_…); those win over this form.</p>{/if}
+    <details class="how">
+      <summary>How to get a client ID and secret</summary>
+      <ol>
+        <li>Open <a href="https://entra.microsoft.com/#view/Microsoft_AAD_RegisteredApps/ApplicationsListBlade" target="_blank" rel="noopener">Microsoft Entra admin center → App registrations</a> → <strong>New registration</strong>.</li>
+        <li>Name "{session.site?.branding.name ?? 'Roam'}". <strong>Supported account types</strong>: match "Who may sign in" below (any Microsoft account = "Accounts in any organizational directory and personal Microsoft accounts").</li>
+        <li><strong>Redirect URI</strong>: platform <strong>Web</strong>, the address below. Register.</li>
+        <li>Copy the <strong>Application (client) ID</strong> (and the <strong>Directory (tenant) ID</strong> if only your organization may sign in).</li>
+        <li><strong>Certificates &amp; secrets → New client secret</strong>, copy its <strong>Value</strong> (not the ID). Note when it expires.</li>
+        <li>Optional: <strong>Token configuration → Add optional claim → ID → email</strong>, so work accounts send their email address.</li>
+      </ol>
+    </details>
+    {#if oidcInfo}
+      <div class="field">
+        <span>Redirect URI</span>
+        <div class="copyrow"><code>{oidcInfo.redirect.microsoft}</code><button class="btn small" onclick={() => copy(oidcInfo!.redirect.microsoft)}>{copied === oidcInfo.redirect.microsoft ? 'Copied' : 'Copy'}</button></div>
+      </div>
+    {/if}
+    <div class="field">
+      <span>Who may sign in</span>
+      <select bind:value={msMode} disabled={s.oidc.microsoft.fromEnv}>
+        <option value="common">Any Microsoft account (work, school and personal)</option>
+        <option value="organizations">Work and school accounts only</option>
+        <option value="consumers">Personal Microsoft accounts only (Outlook, Xbox…)</option>
+        <option value="tenant">Only my organization (one tenant)</option>
+      </select>
+      {#if msMode === 'tenant'}<input bind:value={msTenant} placeholder="Directory (tenant) ID, or contoso.onmicrosoft.com" disabled={s.oidc.microsoft.fromEnv} />{/if}
+    </div>
+    <label class="field"><span>Application (client) ID</span><input bind:value={s.oidc.microsoft.clientId} placeholder="00000000-0000-0000-0000-000000000000" disabled={s.oidc.microsoft.fromEnv} autocomplete="off" /></label>
+    <label class="field">
+      <span>Client secret value {s.oidc.microsoft.hasSecret ? '(saved: leave empty to keep it)' : ''}</span>
+      <input type="password" bind:value={secrets.microsoft} placeholder={s.oidc.microsoft.hasSecret ? '••••••••••••' : 'Value of the client secret'} disabled={s.oidc.microsoft.fromEnv} autocomplete="off" />
+    </label>
+    <div class="row-gap">
+      <button class="btn" onclick={() => testOidc('microsoft')}>Test</button>
+      <button class="btn primary" onclick={saveOidc} disabled={busy}>Save</button>
+    </div>
+    {#if oidcTest.microsoft}
+      <p class="notice {oidcTest.microsoft.ok ? 'ok' : 'error'}">{oidcTest.microsoft.ok ? `Reached Microsoft (${oidcTest.microsoft.issuer}). After saving, try it: Settings → Account → Link Microsoft.` : oidcTest.microsoft.error}</p>
+    {/if}
+    <p class="muted small">Microsoft doesn't always mark email addresses as checked, so a Microsoft sign-in isn't joined to an existing account by email alone. Link it from Settings instead (or join with an invite).</p>
+  </section>
 {:else if tab === 'people'}
   <section class="card pad">
     <h2>People</h2>
@@ -434,6 +582,44 @@
     width: 3rem !important;
     height: 2.4rem;
     padding: 0.15rem !important;
+  }
+  .pad + .pad {
+    margin-top: 1rem;
+  }
+  .prov-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+  .how summary {
+    cursor: pointer;
+    font-weight: 700;
+    color: var(--accent-2);
+  }
+  .how ol {
+    margin: 0.75rem 0 0;
+    padding-left: 1.25rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.4rem;
+    font-size: 0.92rem;
+  }
+  .copyrow {
+    display: flex;
+    gap: 0.5rem;
+    align-items: center;
+  }
+  .copyrow code {
+    flex: 1;
+    min-width: 0;
+    overflow-x: auto;
+    white-space: nowrap;
+    padding: 0.55em 0.75em;
+    border-radius: 10px;
+    background: var(--bg-2);
+    border: 1px solid var(--line);
+    font-family: ui-monospace, Consolas, monospace;
+    font-size: 0.85rem;
   }
   .table-wrap {
     overflow-x: auto;

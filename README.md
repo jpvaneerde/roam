@@ -103,7 +103,7 @@ Everything else is on the admin page.
 | `MAX_TRANSCODES` | `6` | Most converted streams at once. |
 | `SESSION_DAYS` | `90` | How long a login lasts. |
 | `INVITE_DAYS` | `14` | How long an invite works. |
-| `OIDC_GOOGLE_CLIENT_ID` / `_SECRET` | none | Sign in with Google. Redirect URI: `PUBLIC_URL/api/auth/oidc/google/callback` |
+| `OIDC_GOOGLE_CLIENT_ID` / `_SECRET` | none | Sign in with Google (or set it on Admin → Sign-in; these win). Redirect URI: `PUBLIC_URL/api/auth/oidc/google/callback` |
 | `OIDC_MICROSOFT_CLIENT_ID` / `_SECRET`, `OIDC_MICROSOFT_TENANT` | none, `common` | Sign in with Microsoft. |
 | `OIDC_PROVIDERS` | none | Any other OIDC provider, JSON: `[{"id","label","issuer","clientId","clientSecret"}]` |
 

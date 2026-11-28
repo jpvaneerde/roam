@@ -33,29 +33,30 @@ export interface OidcProviderConfig {
   multiTenant?: boolean;
 }
 
+export function googleProvider(clientId: string, clientSecret: string): OidcProviderConfig {
+  return { id: 'google', label: 'Google', issuer: 'https://accounts.google.com', clientId, clientSecret, scopes: 'openid email profile' };
+}
+
+export function microsoftProvider(clientId: string, clientSecret: string, tenant: string): OidcProviderConfig {
+  return {
+    id: 'microsoft',
+    label: 'Microsoft',
+    issuer: `https://login.microsoftonline.com/${tenant}/v2.0`,
+    clientId,
+    clientSecret,
+    scopes: 'openid email profile',
+    // "common"/"organizations": the token's issuer names the user's own tenant.
+    multiTenant: ['common', 'organizations'].includes(tenant),
+  };
+}
+
 function providers(): OidcProviderConfig[] {
   const list: OidcProviderConfig[] = [];
   if (env.OIDC_GOOGLE_CLIENT_ID && env.OIDC_GOOGLE_CLIENT_SECRET) {
-    list.push({
-      id: 'google',
-      label: 'Google',
-      issuer: 'https://accounts.google.com',
-      clientId: env.OIDC_GOOGLE_CLIENT_ID,
-      clientSecret: env.OIDC_GOOGLE_CLIENT_SECRET,
-      scopes: 'openid email profile',
-    });
+    list.push(googleProvider(env.OIDC_GOOGLE_CLIENT_ID, env.OIDC_GOOGLE_CLIENT_SECRET));
   }
   if (env.OIDC_MICROSOFT_CLIENT_ID && env.OIDC_MICROSOFT_CLIENT_SECRET) {
-    const tenant = env.OIDC_MICROSOFT_TENANT || 'common';
-    list.push({
-      id: 'microsoft',
-      label: 'Microsoft',
-      issuer: `https://login.microsoftonline.com/${tenant}/v2.0`,
-      clientId: env.OIDC_MICROSOFT_CLIENT_ID,
-      clientSecret: env.OIDC_MICROSOFT_CLIENT_SECRET,
-      scopes: 'openid email profile',
-      multiTenant: ['common', 'organizations', 'consumers'].includes(tenant),
-    });
+    list.push(microsoftProvider(env.OIDC_MICROSOFT_CLIENT_ID, env.OIDC_MICROSOFT_CLIENT_SECRET, env.OIDC_MICROSOFT_TENANT || 'common'));
   }
   // Any other OIDC provider (Authentik, Keycloak, Zitadel, …):
   // OIDC_PROVIDERS='[{"id":"authentik","label":"Authentik","issuer":"https://…","clientId":"…","clientSecret":"…"}]'
@@ -71,4 +72,5 @@ function providers(): OidcProviderConfig[] {
   return list;
 }
 
-export const OIDC_PROVIDERS = providers();
+/** Sign-in providers set by environment variables (the admin page can add Google and Microsoft too). */
+export const ENV_OIDC_PROVIDERS = providers();

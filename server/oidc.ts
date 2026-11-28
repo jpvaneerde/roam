@@ -3,7 +3,8 @@
 
 import { createHash, randomBytes } from 'node:crypto';
 import { createRemoteJWKSet, jwtVerify, type JWTPayload } from 'jose';
-import { OIDC_PROVIDERS, PUBLIC_URL, type OidcProviderConfig } from './config.ts';
+import { ENV_OIDC_PROVIDERS, googleProvider, microsoftProvider, PUBLIC_URL, type OidcProviderConfig } from './config.ts';
+import { settings } from './settings.ts';
 
 interface Discovery {
   issuer: string;
@@ -14,22 +15,40 @@ interface Discovery {
 
 const discoveries = new Map<string, { doc: Discovery; jwks: ReturnType<typeof createRemoteJWKSet>; at: number }>();
 
+/** Every sign-in provider in use: environment variables first, then the admin page. */
+export function oidcProviders(): OidcProviderConfig[] {
+  const list = [...ENV_OIDC_PROVIDERS];
+  const o = settings().oidc;
+  const has = (id: string) => list.some((p) => p.id === id);
+  if (!has('google') && o.google.enabled && o.google.clientId && o.google.clientSecret) list.push(googleProvider(o.google.clientId, o.google.clientSecret));
+  if (!has('microsoft') && o.microsoft.enabled && o.microsoft.clientId && o.microsoft.clientSecret) {
+    list.push(microsoftProvider(o.microsoft.clientId, o.microsoft.clientSecret, o.microsoft.tenant));
+  }
+  return list;
+}
+
 export function provider(id: string): OidcProviderConfig | undefined {
-  return OIDC_PROVIDERS.find((p) => p.id === id);
+  return oidcProviders().find((p) => p.id === id);
 }
 
 export function publicProviders() {
-  return OIDC_PROVIDERS.map((p) => ({ id: p.id, label: p.label }));
+  return oidcProviders().map((p) => ({ id: p.id, label: p.label }));
+}
+
+/** Check that a provider's discovery document can be fetched (admin page "Test"). */
+export async function checkDiscovery(p: OidcProviderConfig) {
+  const { doc } = await discover(p);
+  return { issuer: doc.issuer, authorization: doc.authorization_endpoint };
 }
 
 async function discover(p: OidcProviderConfig) {
-  const cached = discoveries.get(p.id);
+  const cached = discoveries.get(p.issuer);
   if (cached && Date.now() - cached.at < 6 * 3_600_000) return cached;
   const res = await fetch(`${p.issuer.replace(/\/$/, '')}/.well-known/openid-configuration`);
   if (!res.ok) throw new Error(`${p.label} discovery failed (${res.status})`);
   const doc = (await res.json()) as Discovery;
   const entry = { doc, jwks: createRemoteJWKSet(new URL(doc.jwks_uri)), at: Date.now() };
-  discoveries.set(p.id, entry);
+  discoveries.set(p.issuer, entry);
   return entry;
 }
 

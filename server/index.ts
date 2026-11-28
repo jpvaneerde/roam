@@ -4,7 +4,7 @@ import { serveStatic } from '@hono/node-server/serve-static';
 import { HTTPException } from 'hono/http-exception';
 import { readFileSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
-import { ADMIN_EMAIL, OIDC_PROVIDERS, PORT, PUBLIC_ORIGIN, PUBLIC_URL, STATIC_DIR } from './config.ts';
+import { ADMIN_EMAIL, PORT, PUBLIC_ORIGIN, PUBLIC_URL, STATIC_DIR } from './config.ts';
 import { userCount } from './auth.ts';
 import { auth, me } from './routes/auth.ts';
 import { library } from './routes/library.ts';
@@ -12,6 +12,7 @@ import { admin, invites } from './routes/admin.ts';
 import { mixes } from './routes/mixes.ts';
 import { PlexError } from './sources/plex.ts';
 import { settings } from './settings.ts';
+import { oidcProviders } from './oidc.ts';
 import './db.ts';
 
 const app = new Hono();
@@ -77,7 +78,7 @@ serve({ fetch: app.fetch, port: PORT, hostname: '0.0.0.0' }, () => {
   const s = settings();
   console.log(`Roam listening on :${PORT} (public URL ${PUBLIC_URL})`);
   console.log(`Music server: ${s.plex.url ? `Plex at ${s.plex.url}` : 'not set up yet (admin page)'}`);
-  console.log(`Sign-in providers: ${OIDC_PROVIDERS.map((p) => p.id).join(', ') || 'none (password only)'}`);
+  console.log(`Sign-in providers: ${oidcProviders().map((p) => p.id).join(', ') || 'none (password only)'}`);
   if (!userCount()) {
     console.log(
       ADMIN_EMAIL

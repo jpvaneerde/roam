@@ -152,7 +152,13 @@ auth.get('/oidc/:provider/start', async (c) => {
     link?.id ?? null,
     now(),
   );
-  return c.redirect(await authorizationUrl(p, flow));
+  try {
+    return c.redirect(await authorizationUrl(p, flow));
+  } catch (e) {
+    console.error('OIDC start', p.id, (e as Error).message);
+    const msg = `Couldn't reach ${p.label} sign-in (${(e as Error).message}). Check the settings under Admin → Sign-in.`;
+    return c.redirect(`${link ? '/settings' : '/login'}?error=${encodeURIComponent(msg)}`);
+  }
 });
 
 auth.get('/oidc/:provider/callback', async (c) => {

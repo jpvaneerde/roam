@@ -49,6 +49,17 @@ export const DEFAULTS = {
     /** Anyone may invite others (otherwise only admins). */
     usersCanInvite: true,
   },
+  /** Single sign-on. Environment variables (OIDC_GOOGLE_…, OIDC_MICROSOFT_…) win over these. */
+  oidc: {
+    google: { enabled: false, clientId: '', clientSecret: '' },
+    microsoft: {
+      enabled: false,
+      clientId: '',
+      clientSecret: '',
+      /** common = any Microsoft account, organizations = work/school, consumers = personal, or a tenant id / domain. */
+      tenant: 'common',
+    },
+  },
   features: {
     search: true,
     recentlyPlayed: true,
@@ -102,6 +113,15 @@ function validate(s: Settings): Settings {
   s.plex.url = s.plex.url.trim().replace(/\/+$/, '');
   if (s.plex.url && !/^https?:\/\/[^\s/]+/i.test(s.plex.url)) throw new Error('The Plex address must start with http:// or https://');
   s.plex.token = s.plex.token.trim();
+  for (const p of [s.oidc.google, s.oidc.microsoft]) {
+    p.clientId = p.clientId.trim();
+    p.clientSecret = p.clientSecret.trim();
+  }
+  const tenant = s.oidc.microsoft.tenant.trim() || 'common';
+  if (!/^(common|organizations|consumers|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|[a-z0-9.-]+\.[a-z]{2,})$/i.test(tenant)) {
+    throw new Error('The Microsoft tenant must be common, organizations, consumers, a tenant ID or a domain like contoso.onmicrosoft.com.');
+  }
+  s.oidc.microsoft.tenant = tenant;
   return s;
 }
 
@@ -140,6 +160,17 @@ export function updateSettings(patch: Record<string, unknown>): Settings {
   // An empty token from the form means "keep the current one".
   const plexPatch = patch.plex as { token?: string } | undefined;
   if (plexPatch && plexPatch.token === '') merged.plex.token = current.plex.token;
+  // Same for the sign-in client secrets.
+  const oidcPatch = patch.oidc as Record<string, { clientSecret?: string }> | undefined;
+  if (oidcPatch) {
+    const cur = current.oidc as unknown as Record<string, Record<string, unknown>>;
+    const next = (merged.oidc ?? {}) as unknown as Record<string, Record<string, unknown>>;
+    for (const id of ['google', 'microsoft']) {
+      next[id] = { ...cur[id], ...(oidcPatch[id] ?? {}) };
+      if (!oidcPatch[id]?.clientSecret) next[id].clientSecret = cur[id].clientSecret;
+    }
+    merged.oidc = next as unknown as Record<string, unknown>;
+  }
   const next = validate(clean(DEFAULTS, merged));
   for (const group of Object.keys(DEFAULTS)) {
     run('INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)', group, JSON.stringify((next as unknown as Record<string, unknown>)[group]));
@@ -148,11 +179,16 @@ export function updateSettings(patch: Record<string, unknown>): Settings {
   return settings();
 }
 
-/** Settings as admins see them: the token is never sent back. */
+/** Settings as admins see them: the token and client secrets are never sent back. */
 export function adminView(s = settings()) {
+  const env = process.env;
   return {
     ...s,
     plex: { ...s.plex, token: '', hasToken: !!s.plex.token, tokenFromEnv: !!PLEX_TOKEN, urlFromEnv: !!PLEX_URL },
+    oidc: {
+      google: { ...s.oidc.google, clientSecret: '', hasSecret: !!s.oidc.google.clientSecret, fromEnv: !!(env.OIDC_GOOGLE_CLIENT_ID && env.OIDC_GOOGLE_CLIENT_SECRET) },
+      microsoft: { ...s.oidc.microsoft, clientSecret: '', hasSecret: !!s.oidc.microsoft.clientSecret, fromEnv: !!(env.OIDC_MICROSOFT_CLIENT_ID && env.OIDC_MICROSOFT_CLIENT_SECRET) },
+    },
   };
 }
 
