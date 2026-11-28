@@ -1,0 +1,72 @@
+name: Build image
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: write
+
+env:
+  IMAGE: ghcr.io/${{ github.repository_owner }}/roam
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: sudo apt-get update && sudo apt-get install -y ffmpeg
+      - run: npm ci
+      - run: npm run check
+      - run: npm run build
+      - name: Smoke test against the mock Plex server
+        run: |
+          npm run dev:mock-plex &
+          for i in $(seq 1 60); do curl -fs -H 'X-Plex-Token: mock-token' http://127.0.0.1:32400/ && break; sleep 1; done
+          PORT=8090 DATA_DIR=$RUNNER_TEMP/data ADMIN_EMAIL=ci@example.com PUBLIC_URL=http://127.0.0.1:8090 \
+            PLEX_URL=http://127.0.0.1:32400 PLEX_TOKEN=mock-token npm start &
+          for i in $(seq 1 20); do curl -fs http://127.0.0.1:8090/healthz && break; sleep 1; done
+          curl -fs http://127.0.0.1:8090/ | grep -q '<div id="app">'
+          C="-c $RUNNER_TEMP/cj -b $RUNNER_TEMP/cj"
+          curl -fs $C -H 'Content-Type: application/json' \
+            -d '{"email":"ci@example.com","name":"CI","password":"ci-password-123"}' \
+            http://127.0.0.1:8090/api/auth/register | grep -q '"role":"admin"'
+          curl -fs $C http://127.0.0.1:8090/api/libraries | grep -q '"Music"'
+          curl -fs $C -o $RUNNER_TEMP/t.mp3 'http://127.0.0.1:8090/api/stream/102?q=low'
+          test "$(stat -c %s $RUNNER_TEMP/t.mp3)" -gt 100000
+
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        if: github.event_name != 'pull_request'
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ${{ env.IMAGE }}
+          tags: |
+            type=raw,value=latest,enable={{is_default_branch}}
+            type=sha,prefix=sha-
+            type=semver,pattern={{version}}
+
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          platforms: linux/amd64
+          push: ${{ github.event_name != 'pull_request' }}
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max

@@ -1,0 +1,12 @@
+# Users, settings, queues and play history (SQLite). Small.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: roam-data
+  namespace: roam
+spec:
+  accessModes: [ReadWriteOnce]
+  storageClassName: longhorn
+  resources:
+    requests:
+      storage: 1Gi

@@ -1,0 +1,70 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: roam
+  namespace: roam
+spec:
+  replicas: 1 # SQLite: one pod
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: roam
+  template:
+    metadata:
+      labels:
+        app: roam
+    spec:
+      securityContext:
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
+      containers:
+        - name: roam
+          image: ghcr.io/jpvaneerde/roam:latest
+          imagePullPolicy: Always
+          ports:
+            - name: http
+              containerPort: 8080
+          env:
+            - name: PUBLIC_URL
+              value: https://roam.jplay.cloud
+            - name: ADMIN_EMAIL
+              valueFrom:
+                secretKeyRef: { name: roam, key: ADMIN_EMAIL }
+            # Optional: preset Plex here instead of on the admin page.
+            # - name: PLEX_URL
+            #   value: http://192.168.1.20:32400
+            # - name: PLEX_TOKEN
+            #   valueFrom:
+            #     secretKeyRef: { name: roam, key: PLEX_TOKEN }
+            # Optional single sign-on (same as JPlay).
+            - name: OIDC_GOOGLE_CLIENT_ID
+              valueFrom:
+                secretKeyRef: { name: roam, key: OIDC_GOOGLE_CLIENT_ID, optional: true }
+            - name: OIDC_GOOGLE_CLIENT_SECRET
+              valueFrom:
+                secretKeyRef: { name: roam, key: OIDC_GOOGLE_CLIENT_SECRET, optional: true }
+            - name: OIDC_MICROSOFT_CLIENT_ID
+              valueFrom:
+                secretKeyRef: { name: roam, key: OIDC_MICROSOFT_CLIENT_ID, optional: true }
+            - name: OIDC_MICROSOFT_CLIENT_SECRET
+              valueFrom:
+                secretKeyRef: { name: roam, key: OIDC_MICROSOFT_CLIENT_SECRET, optional: true }
+          volumeMounts:
+            - name: data
+              mountPath: /data
+          readinessProbe:
+            httpGet: { path: /healthz, port: http }
+            periodSeconds: 10
+          livenessProbe:
+            httpGet: { path: /healthz, port: http }
+            periodSeconds: 30
+          resources:
+            requests: { cpu: 100m, memory: 128Mi }
+            # ffmpeg transcodes are the CPU use: roughly 5–10% of a core per stream.
+            limits: { cpu: '2', memory: 512Mi }
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: roam-data

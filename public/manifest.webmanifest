@@ -1,0 +1,10 @@
+{
+  "name": "Roam",
+  "short_name": "Roam",
+  "description": "Your own music library, anywhere.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#0f111a",
+  "theme_color": "#0f111a",
+  "icons": [{ "src": "/favicon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }]
+}

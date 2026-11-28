@@ -1,0 +1,28 @@
+# Adjust ingressClassName and the cert-manager issuer to match your other apps (e.g. JPlay).
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: roam
+  namespace: roam
+  annotations:
+    cert-manager.io/cluster-issuer: letsencrypt-prod
+    # Long-running audio streams: don't buffer them or cut them off.
+    nginx.ingress.kubernetes.io/proxy-buffering: 'off'
+    nginx.ingress.kubernetes.io/proxy-read-timeout: '3600'
+    nginx.ingress.kubernetes.io/proxy-send-timeout: '3600'
+spec:
+  ingressClassName: nginx
+  tls:
+    - hosts: [roam.jplay.cloud]
+      secretName: roam-tls
+  rules:
+    - host: roam.jplay.cloud
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: roam
+                port:
+                  name: http

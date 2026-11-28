@@ -1,0 +1,94 @@
+# Roam
+
+Your own music library, anywhere: a web player for the music on your Plex server, part of the JPlay family
+(JPlay, JPlaying Now, JPanic). Runs at **roam.jplay.cloud**.
+
+Roam talks to Plex inside your network with an admin's token and streams to the browser. Plex never has to be
+reachable from the internet, and listeners never see the token. Everyone gets their own account (invite-only,
+like JPlay), their own look and their own queue that follows them between devices.
+
+## What it does
+
+- **Browse**: home (recently played / recently added), albums (sort by added, title, artist, year), artists,
+  album and artist pages, search. Infinite scrolling.
+- **Play**: a queue with play next / add to queue / reorder (drag or move up) / remove, shuffle and repeat,
+  seeking, the next track loaded early so there's no gap, keyboard shortcuts, lock-screen and headphone controls
+  (Media Session), a turntable now-playing screen with the cover as the record label.
+- **Streaming**: the original file (FLAC passes straight through and seeks with HTTP ranges), or converted by
+  ffmpeg in the Roam pod to MP3, AAC or Opus at the bitrate for the chosen quality. Small MP3/AAC files are
+  always sent as they are. Plays are reported back to Plex (optional), so Plexamp's play counts stay right.
+- **Per person (Settings)**: theme (dark, light, retro, follow device), accent colour (presets or any colour),
+  spacing, cover size and shape (square / rounded / record), turntable or big cover, blurred backdrop, quality on
+  Wi-Fi and on mobile data, preload, remembered queue, shortcuts, start page, library.
+- **Per site (Admin)**: Plex connection (sign in with Plex, or address + token) and which music libraries to
+  show; logo words, tagline, default theme and accent; whether originals are allowed, default quality, stream
+  format, bitrates for low/medium/high, downloads; search, recently played, turntable, who may invite; people
+  (roles, turn off, delete) and all invites.
+
+## How it fits together
+
+```
+browser ──https──▶ roam pod (Node: Hono API + built Svelte app, ffmpeg) ──LAN──▶ Plex on the Synology :32400
+                     └─ /data/roam.db (SQLite on Longhorn): users, settings, queues, plays
+```
+
+- `server/` — the API. `sources/` holds the music-source interface (`types.ts`) and the Plex implementation
+  (`plex.ts`). Another source (Navidrome/Subsonic, or Roam's own folder index) only has to implement
+  `MusicSource`. `stream.ts` decides direct vs. converted and runs ffmpeg. `settings.ts` holds every site
+  setting with its default; `prefs.ts` every personal one.
+- `src/` — the Svelte 5 app. `lib/player.svelte.ts` is the player, `lib/look.ts` applies theme/accent/density.
+- `scripts/mock-plex.ts` — a small fake Plex server with test tones, for development and CI.
+
+## Run it locally
+
+```sh
+npm install
+npm run dev:mock-plex                 # fake Plex on :32400, token "mock-token" (needs ffmpeg)
+npm run dev:server                    # API on :8787 (ADMIN_EMAIL defaults to admin@example.com)
+npm run dev                           # app on http://127.0.0.1:5173
+```
+
+Register with the admin email, then on **Admin → Music server** enter `http://127.0.0.1:32400` and `mock-token`
+(or your real Plex).
+
+## Settings at start-up (environment)
+
+Everything else is on the admin page.
+
+| Variable | Default | |
+| --- | --- | --- |
+| `PUBLIC_URL` | `http://127.0.0.1:5173` | The address people use, e.g. `https://roam.jplay.cloud`. |
+| `ADMIN_EMAIL` | none | This email may register without an invite and becomes admin. |
+| `DATA_DIR` | `./data` | Where `roam.db` lives. |
+| `PLEX_URL`, `PLEX_TOKEN` | none | Optional: preset Plex (wins over the admin page). |
+| `FFMPEG` | `ffmpeg` | The ffmpeg binary. |
+| `MAX_TRANSCODES` | `6` | Most converted streams at once. |
+| `SESSION_DAYS` | `90` | How long a login lasts. |
+| `INVITE_DAYS` | `14` | How long an invite works. |
+| `OIDC_GOOGLE_CLIENT_ID` / `_SECRET` | none | Sign in with Google. Redirect URI: `PUBLIC_URL/api/auth/oidc/google/callback` |
+| `OIDC_MICROSOFT_CLIENT_ID` / `_SECRET`, `OIDC_MICROSOFT_TENANT` | none, `common` | Sign in with Microsoft. |
+| `OIDC_PROVIDERS` | none | Any other OIDC provider, JSON: `[{"id","label","issuer","clientId","clientSecret"}]` |
+
+## Deploy
+
+GitHub Actions checks, builds, smoke-tests against the mock Plex and pushes `ghcr.io/jpvaneerde/roam:latest`
+(and `sha-…`) on every push to `main`.
+
+`deploy/` has starting manifests (namespace, Longhorn PVC, deployment, service, ingress for
+`roam.jplay.cloud`). Copy them to `jpvaneerde/argocd` under `apps/roam` like JPlay, and:
+
+1. Match `ingressClassName` and the cert-manager issuer in `ingress.yaml` to your other apps.
+2. Create the `roam` secret (see `secret.example.yaml`) with at least `ADMIN_EMAIL`.
+3. Make sure the pod can reach the Synology's Plex port (32400) on the LAN.
+4. Add a DNS record for `roam.jplay.cloud` at Strato, the same way as `jplay.cloud`.
+5. Open `https://roam.jplay.cloud/register`, register with the admin email, then **Admin → Music server →
+   Sign in with Plex** and pick the Synology's local address.
+
+Roll out a new `latest`: `kubectl -n roam rollout restart deployment/roam`.
+
+**Backups:** a Longhorn snapshot of `roam-data`, or a consistent copy:
+
+```sh
+kubectl -n roam exec deploy/roam -- node -e "new (require('node:sqlite').DatabaseSync)('/data/roam.db').exec(\"VACUUM INTO '/tmp/roam-backup.db'\")"
+kubectl -n roam cp "$(kubectl -n roam get pod -l app=roam -o name | cut -d/ -f2)":/tmp/roam-backup.db ./roam-backup.db
+```
