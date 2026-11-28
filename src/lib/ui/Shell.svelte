@@ -16,8 +16,10 @@
     { href: '/', label: 'Home', icon: 'home' },
     { href: '/albums', label: 'Albums', icon: 'album' },
     { href: '/artists', label: 'Artists', icon: 'artist' },
+    ...(session.site?.features.browseSongs !== false ? [{ href: '/songs', label: 'Songs', icon: 'song' }] : []),
+    ...(session.site?.features.genres !== false ? [{ href: '/genres', label: 'Genres', icon: 'tag', desktop: true }] : []),
     ...(session.site?.features.search !== false ? [{ href: '/search', label: 'Search', icon: 'search' }] : []),
-  ]);
+  ] as { href: string; label: string; icon: string; desktop?: boolean }[]);
 
   function active(href: string) {
     if (href === '/') return router.path === '/';
@@ -51,7 +53,7 @@
     {@render children()}
   </main>
   <nav aria-label="Main" class="tabbar">
-    {#each links as l (l.href)}
+    {#each links.filter((l) => !l.desktop) as l (l.href)}
       <a href={l.href} onclick={router.link} class:on={active(l.href)} aria-current={active(l.href) ? 'page' : undefined}>
         <Icon name={l.icon} size="1.35em" />
         <span>{l.label}</span>

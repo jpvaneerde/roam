@@ -3,7 +3,8 @@ import { HTTPException } from 'hono/http-exception';
 import { requireUser, type Env } from '../auth.ts';
 import { all, get, now, run } from '../db.ts';
 import { source } from '../sources/index.ts';
-import type { Album, AlbumSort, ArtistSort, Library, MusicSource } from '../sources/types.ts';
+import { DESC_BY_DEFAULT, SORTS, type Album, type Filters, type Kind, type Library, type MusicSource } from '../sources/types.ts';
+import { lrclib } from '../lyrics.ts';
 import { settings, QUALITIES, type Quality } from '../settings.ts';
 import { parsePrefs } from '../prefs.ts';
 import { direct, plan, transcode } from '../stream.ts';
@@ -64,26 +65,78 @@ library.get('/home', async (c) => {
   return c.json({ recentlyAdded, recentlyPlayed });
 });
 
-library.get('/artists', async (c) => {
-  const q = c.req.query();
-  const page = await src().artists(await lib(q.lib), {
+/* ---------- browsing with filters ---------- */
+
+const list = (v: string | undefined, max = 20) =>
+  v ? v.split(',').map((x) => x.trim().slice(0, 80)).filter(Boolean).slice(0, max) : undefined;
+const num = (v: string | undefined, min: number, max: number) => {
+  const n = Number(v);
+  return v && Number.isFinite(n) ? Math.min(max, Math.max(min, Math.round(n))) : undefined;
+};
+
+/** Filters from the query string: ?genre=Rock,Jazz&decade=1980&yearFrom=1984&played=unplayed&q=love */
+function filtersFrom(q: Record<string, string>): Filters {
+  return {
+    q: q.q?.trim().slice(0, 100) || undefined,
+    artist: q.artist?.trim().slice(0, 100) || undefined,
+    album: q.album?.trim().slice(0, 100) || undefined,
+    genre: list(q.genre),
+    style: list(q.style),
+    mood: list(q.mood),
+    label: list(q.label),
+    country: list(q.country),
+    decade: list(q.decade)?.map(Number).filter((n) => Number.isFinite(n) && n > 1000 && n < 3000),
+    yearFrom: num(q.yearFrom, 1000, 3000),
+    yearTo: num(q.yearTo, 1000, 3000),
+    played: q.played === 'played' || q.played === 'unplayed' ? q.played : undefined,
+    rating: num(q.rating, 1, 5),
+    addedDays: num(q.addedDays, 1, 3650),
+  };
+}
+
+function browseOpts<S extends string>(q: Record<string, string>, sorts: readonly S[], def: S) {
+  const sort = (sorts as readonly string[]).includes(q.sort) ? (q.sort as S) : def;
+  return {
     start: int(q.start, 0, 0, 1e6),
     size: int(q.size, 60, 1, 200),
-    sort: (['name', 'added'].includes(q.sort) ? q.sort : 'name') as ArtistSort,
-    letter: q.letter?.slice(0, 1) || undefined,
-  });
-  return c.json(page);
+    sort,
+    desc: q.dir === 'desc' || (q.dir !== 'asc' && DESC_BY_DEFAULT.has(sort)),
+    filters: filtersFrom(q),
+  };
+}
+
+library.get('/artists', async (c) => {
+  const q = c.req.query();
+  return c.json(await src().artists(await lib(q.lib), browseOpts(q, SORTS.artist, 'name')));
 });
 
 library.get('/albums', async (c) => {
   const q = c.req.query();
-  const page = await src().albums(await lib(q.lib), {
-    start: int(q.start, 0, 0, 1e6),
-    size: int(q.size, 60, 1, 200),
-    sort: (['added', 'title', 'artist', 'year'].includes(q.sort) ? q.sort : 'added') as AlbumSort,
-    genre: q.genre || undefined,
-  });
-  return c.json(page);
+  return c.json(await src().albums(await lib(q.lib), browseOpts(q, SORTS.album, 'added')));
+});
+
+library.get('/tracks', async (c) => {
+  if (!settings().features.browseSongs) throw new HTTPException(404, { message: 'Browsing songs is turned off.' });
+  const q = c.req.query();
+  return c.json(await src().tracks(await lib(q.lib), browseOpts(q, SORTS.track, 'title')));
+});
+
+library.get('/filters', async (c) => {
+  const kind = (['album', 'artist', 'track'].includes(c.req.query('kind') ?? '') ? c.req.query('kind') : 'album') as Kind;
+  return c.json(await src().filterOptions(await lib(c.req.query('lib')), kind));
+});
+
+library.get('/lyrics/:id', async (c) => {
+  const s = settings();
+  if (!s.features.lyrics) throw new HTTPException(404, { message: 'Lyrics are turned off.' });
+  const id = c.req.param('id');
+  const own = await src().lyrics(id).catch(() => null);
+  if (own) return c.json({ lyrics: own });
+  if (s.lyrics.lrclib) {
+    const t = await src().track(id);
+    return c.json({ lyrics: await lrclib(t) });
+  }
+  return c.json({ lyrics: null });
 });
 
 library.get('/artists/:id', async (c) => c.json(await src().artist(c.req.param('id'))));

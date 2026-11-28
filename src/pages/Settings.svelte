@@ -159,6 +159,17 @@
       </div>
     </div>
     <label class="check"><input type="checkbox" checked={p.backdrop} onchange={(e) => set({ backdrop: e.currentTarget.checked })} /><span>Blurred cover behind now playing</span></label>
+    {#if site.features.lyrics}
+      <div class="opt">
+        <span class="lbl">Lyrics text size</span>
+        <div class="seg">
+          <button class:on={p.lyricsSize === 's'} onclick={() => set({ lyricsSize: 's' })}>Small</button>
+          <button class:on={p.lyricsSize === 'm'} onclick={() => set({ lyricsSize: 'm' })}>Medium</button>
+          <button class:on={p.lyricsSize === 'l'} onclick={() => set({ lyricsSize: 'l' })}>Large</button>
+        </div>
+      </div>
+      <label class="check"><input type="checkbox" checked={p.lyricsOpen} onchange={(e) => set({ lyricsOpen: e.currentTarget.checked })} /><span>Show lyrics when opening now playing</span></label>
+    {/if}
   </section>
 
   <section class="card pad">
@@ -189,7 +200,22 @@
         <option value="albums">Albums</option>
         <option value="artists">Artists</option>
       </select>
+      <small class="muted">The album sort you pick on the Albums page is remembered too.</small>
     </label>
+    {#if p.savedViews.length}
+      <div class="opt">
+        <span class="lbl">Saved views</span>
+        <ul class="views">
+          {#each p.savedViews as v (v.name)}
+            <li>
+              <a href={v.path} onclick={router.link}>{v.name}</a>
+              <button class="btn ghost small" onclick={() => set({ savedViews: p.savedViews.filter((x) => x.name !== v.name) })}>Remove</button>
+            </li>
+          {/each}
+        </ul>
+        <small class="muted">Save a view with the Save button next to the filters on Albums, Artists or Songs.</small>
+      </div>
+    {/if}
     {#if libraries.list.length > 1}
       <label class="field">
         <span>Library</span>
@@ -368,6 +394,22 @@
   .providers li > span:first-child {
     font-weight: 700;
     min-width: 6em;
+  }
+  .views {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+  }
+  .views li {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 0.35rem 0;
+    border-top: 1px solid var(--line);
+  }
+  .views a {
+    font-weight: 700;
+    color: var(--text);
   }
   .logout {
     align-self: flex-start;

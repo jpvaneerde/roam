@@ -46,9 +46,11 @@
         {#if album.artistId}<a href="/artist/{album.artistId}" onclick={router.link}>{album.artist}</a>{:else}{album.artist}{/if}
       </p>
       <p class="facts muted">
-        {[album.year, `${tracks.length} tracks`, time(total), formats, album.label].filter(Boolean).join(' · ')}
+        {#if album.year}<a href="/albums?yearFrom={album.year}&yearTo={album.year}" onclick={router.link}>{album.year}</a> · {/if}
+        {[`${tracks.length} tracks`, time(total), formats].filter(Boolean).join(' · ')}
+        {#if album.label} · <a href="/albums?label={encodeURIComponent(album.label)}" onclick={router.link}>{album.label}</a>{/if}
       </p>
-      {#if album.genres?.length}<p class="genres">{#each album.genres as g (g)}<span class="chip">{g}</span>{/each}</p>{/if}
+      {#if album.genres?.length}<p class="genres">{#each album.genres as g (g)}<a class="chip" href="/albums?genre={encodeURIComponent(g)}" onclick={router.link}>{g}</a>{/each}</p>{/if}
       <div class="row-gap actions">
         <button class="btn primary big" onclick={() => player.playList(tracks)}><Icon name="play" /> Play</button>
         <button class="btn big" onclick={() => player.playList(tracks, 0, { shuffle: true })}><Icon name="shuffle" /> Shuffle</button>
@@ -114,7 +116,20 @@
     gap: 0.35rem;
     flex-wrap: wrap;
   }
+  .facts a {
+    color: inherit;
+    text-decoration: none;
+  }
+  .facts a:hover {
+    text-decoration: underline;
+    color: var(--text);
+  }
+  .chip:hover {
+    border-color: var(--accent);
+  }
   .chip {
+    color: var(--text);
+    text-decoration: none;
     font-size: 0.75rem;
     font-weight: 700;
     padding: 0.15em 0.6em;

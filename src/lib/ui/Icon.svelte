@@ -26,6 +26,11 @@
     download: 'M12 4v11M7 10l5 5 5-5M5 20h14',
     check: 'M5 12l5 5L20 7',
     playnext: 'M4 6h11M4 12h7M4 18h7M15 13.5v7l5.5-3.5z',
+    filter: 'M3 5h18M6 12h12M10 19h4',
+    bookmark: 'M6 3h12v18l-6-4-6 4z',
+    mic: 'M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3zM5 11a7 7 0 0 0 14 0M12 18v3',
+    tag: 'M3 12V4h8l10 10-8 8zM7.5 8h.01',
+    song: 'M9 18V5l12-2v13M9 18a3 3 0 1 1-6 0 3 3 0 0 1 6 0zM21 16a3 3 0 1 1-6 0 3 3 0 0 1 6 0z',
     grip: 'M9 6h.01M15 6h.01M9 12h.01M15 12h.01M9 18h.01M15 18h.01',
   };
   const FILLED = new Set(['play', 'pause', 'next', 'prev']);

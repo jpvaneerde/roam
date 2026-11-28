@@ -2,17 +2,81 @@
 // browsers never see the token or Plex itself.
 // API: https://plexapi.dev (unofficial docs) — JSON with "Accept: application/json".
 
-import type { Album, AlbumSort, Artist, ArtistSort, Library, MusicSource, Page, SearchResult, Track, TrackFile } from './types.ts';
+import type {
+  Album,
+  AlbumSort,
+  Artist,
+  ArtistSort,
+  Browse,
+  FilterOptions,
+  Filters,
+  Kind,
+  Library,
+  Lyrics,
+  MusicSource,
+  Page,
+  SearchResult,
+  Track,
+  TrackFile,
+  TrackSort,
+} from './types.ts';
+import { parseLrc } from '../lyrics.ts';
 
 type Meta = Record<string, any>;
 
+const TYPE: Record<Kind, number> = { artist: 8, album: 9, track: 10 };
+
+// Plex sort fields, ascending; descending puts ":desc" on the first field.
 const ALBUM_SORT: Record<AlbumSort, string> = {
-  added: 'addedAt:desc',
+  added: 'addedAt',
   title: 'titleSort',
   artist: 'artist.titleSort,year',
-  year: 'year:desc,titleSort',
+  year: 'year,titleSort',
+  released: 'originallyAvailableAt',
+  plays: 'viewCount',
+  lastPlayed: 'lastViewedAt',
+  rating: 'userRating',
+  random: 'random',
 };
-const ARTIST_SORT: Record<ArtistSort, string> = { name: 'titleSort', added: 'addedAt:desc' };
+const ARTIST_SORT: Record<ArtistSort, string> = {
+  name: 'titleSort',
+  added: 'addedAt',
+  plays: 'viewCount',
+  lastPlayed: 'lastViewedAt',
+  rating: 'userRating',
+  random: 'random',
+};
+const TRACK_SORT: Record<TrackSort, string> = {
+  title: 'titleSort',
+  artist: 'artist.titleSort,album.titleSort,album.index,track.index',
+  album: 'album.titleSort,album.index,track.index',
+  year: 'album.year,album.titleSort,track.index',
+  added: 'addedAt',
+  plays: 'viewCount',
+  lastPlayed: 'lastViewedAt',
+  rating: 'userRating',
+  duration: 'duration',
+  random: 'random',
+};
+
+function order(sort: string, desc: boolean | undefined) {
+  if (sort === 'random' || !desc) return sort;
+  const [first, ...rest] = sort.split(',');
+  return [`${first}:desc`, ...rest].join(',');
+}
+
+// Plex filter fields per kind. For tracks, genre/decade/year are the album's.
+const FIELDS: Record<Kind, Partial<Record<keyof Filters, string>>> = {
+  album: { q: 'title', artist: 'artist.title', genre: 'genre', style: 'style', mood: 'mood', label: 'studio', decade: 'decade', yearFrom: 'year', yearTo: 'year', country: 'artist.country' },
+  artist: { q: 'title', genre: 'genre', style: 'style', mood: 'mood', country: 'country' },
+  track: { q: 'title', artist: 'artist.title', album: 'album.title', genre: 'album.genre', style: 'album.style', mood: 'mood', decade: 'album.decade', yearFrom: 'album.year', yearTo: 'album.year', label: 'album.studio' },
+};
+// Where the filter panel's choices come from (/library/sections/X/<dir>?type=N).
+const OPTION_DIRS: Record<Kind, Partial<Record<keyof FilterOptions, { dir: string; type: number }>>> = {
+  album: { genre: { dir: 'genre', type: 9 }, style: { dir: 'style', type: 9 }, mood: { dir: 'mood', type: 9 }, label: { dir: 'studio', type: 9 }, decade: { dir: 'decade', type: 9 }, country: { dir: 'country', type: 8 } },
+  artist: { genre: { dir: 'genre', type: 8 }, style: { dir: 'style', type: 8 }, mood: { dir: 'mood', type: 8 }, country: { dir: 'country', type: 8 } },
+  track: { genre: { dir: 'genre', type: 9 }, style: { dir: 'style', type: 9 }, mood: { dir: 'mood', type: 10 }, label: { dir: 'studio', type: 9 }, decade: { dir: 'decade', type: 9 } },
+};
 
 export class PlexError extends Error {
   status: number;
@@ -130,26 +194,85 @@ export class PlexSource implements MusicSource {
       .map((d) => ({ id: String(d.key), title: d.title }));
   }
 
-  async artists(lib: string, o: { start: number; size: number; sort: ArtistSort; letter?: string }) {
-    const params: Record<string, string | number> = {
-      type: 8,
-      sort: ARTIST_SORT[o.sort] ?? ARTIST_SORT.name,
-      'X-Plex-Container-Start': o.start,
-      'X-Plex-Container-Size': o.size,
-    };
-    if (o.letter) params['titleSort>>='] = o.letter; // jump to a letter
-    return this.page(await this.get(`/library/sections/${enc(lib)}/all`, params), (m) => this.artistOf(m));
+  /** name -> Plex key for each filter directory, per library (filters are sent as keys). */
+  private dirCache = new Map<string, { at: number; items: { key: string; title: string }[] }>();
+
+  private async directory(lib: string, dir: string, type: number) {
+    const k = `${lib}|${dir}|${type}`;
+    const hit = this.dirCache.get(k);
+    if (hit && Date.now() - hit.at < 10 * 60_000) return hit.items;
+    let items: { key: string; title: string }[] = [];
+    try {
+      const mc = await this.get(`/library/sections/${enc(lib)}/${dir}`, { type });
+      items = ((mc.Directory as Meta[] | undefined) ?? []).map((d) => ({ key: String(d.key), title: String(d.title) }));
+    } catch {
+      /* this Plex doesn't have that list: no choices */
+    }
+    this.dirCache.set(k, { at: Date.now(), items });
+    return items;
   }
 
-  async albums(lib: string, o: { start: number; size: number; sort: AlbumSort; genre?: string }) {
+  async filterOptions(lib: string, kind: Kind): Promise<FilterOptions> {
+    const out: FilterOptions = { genre: [], style: [], mood: [], label: [], country: [], decade: [] };
+    await Promise.all(
+      Object.entries(OPTION_DIRS[kind]).map(async ([name, src]) => {
+        const items = await this.directory(lib, src!.dir, src!.type);
+        if (name === 'decade') out.decade = items.map((i) => Number(i.key)).filter(Number.isFinite).sort((a, b) => b - a);
+        else (out as unknown as Record<string, string[]>)[name] = items.map((i) => i.title).sort((a, b) => a.localeCompare(b));
+      }),
+    );
+    return out;
+  }
+
+  /** Turn Roam's filters into Plex query parameters. */
+  private async filterParams(lib: string, kind: Kind, f: Filters | undefined) {
+    const p: Record<string, string | number> = {};
+    if (!f) return p;
+    const field = FIELDS[kind];
+    const listParam = async (name: 'genre' | 'style' | 'mood' | 'label' | 'country') => {
+      const values = f[name];
+      const key = field[name];
+      const src = OPTION_DIRS[kind][name] ?? OPTION_DIRS.album[name];
+      if (!values?.length || !key || !src) return;
+      const dir = await this.directory(lib, src.dir, src.type);
+      const ids = values.map((v) => dir.find((d) => d.title.toLowerCase() === v.toLowerCase())?.key ?? v);
+      p[key] = ids.join(','); // a comma means "any of these"
+    };
+    await Promise.all((['genre', 'style', 'mood', 'label', 'country'] as const).map(listParam));
+    if (f.q && field.q) p[field.q] = f.q;
+    if (f.artist && field.artist) p[field.artist] = f.artist;
+    if (f.album && field.album) p[field.album] = f.album;
+    if (f.decade?.length && field.decade) p[field.decade] = f.decade.join(',');
+    if (f.yearFrom && field.yearFrom) p[`${field.yearFrom}>>`] = f.yearFrom; // year>>=1980
+    if (f.yearTo && field.yearTo) p[`${field.yearTo}<<`] = f.yearTo; // year<<=1989
+    if (f.played === 'played') p['viewCount>>'] = 1;
+    if (f.played === 'unplayed') p.viewCount = 0;
+    if (f.rating) p['userRating>>'] = f.rating * 2; // Plex rates 0–10
+    if (f.addedDays) p['addedAt>>'] = `-${f.addedDays}d`;
+    return p;
+  }
+
+  private async browse<T>(lib: string, kind: Kind, sort: string, o: Browse<string>, map: (m: Meta) => T): Promise<Page<T>> {
     const params: Record<string, string | number> = {
-      type: 9,
-      sort: ALBUM_SORT[o.sort] ?? ALBUM_SORT.added,
+      type: TYPE[kind],
+      sort: order(sort, o.desc),
       'X-Plex-Container-Start': o.start,
       'X-Plex-Container-Size': o.size,
+      ...(await this.filterParams(lib, kind, o.filters)),
     };
-    if (o.genre) params.genre = o.genre;
-    return this.page(await this.get(`/library/sections/${enc(lib)}/all`, params), (m) => this.albumOf(m));
+    return this.page(await this.get(`/library/sections/${enc(lib)}/all`, params), map);
+  }
+
+  artists(lib: string, o: Browse<ArtistSort>) {
+    return this.browse(lib, 'artist', ARTIST_SORT[o.sort] ?? ARTIST_SORT.name, o, (m) => this.artistOf(m));
+  }
+
+  albums(lib: string, o: Browse<AlbumSort>) {
+    return this.browse(lib, 'album', ALBUM_SORT[o.sort] ?? ALBUM_SORT.added, o, (m) => this.albumOf(m));
+  }
+
+  tracks(lib: string, o: Browse<TrackSort>) {
+    return this.browse(lib, 'track', TRACK_SORT[o.sort] ?? TRACK_SORT.title, o, (m) => this.trackOf(m));
   }
 
   async artist(id: string) {
@@ -189,12 +312,33 @@ export class PlexSource implements MusicSource {
   }
 
   async recentlyAdded(lib: string, size: number) {
-    return (await this.albums(lib, { start: 0, size, sort: 'added' })).items;
+    return (await this.albums(lib, { start: 0, size, sort: 'added', desc: true })).items;
   }
 
   async randomTracks(lib: string, size: number) {
-    const mc = await this.get(`/library/sections/${enc(lib)}/all`, { type: 10, sort: 'random', 'X-Plex-Container-Start': 0, 'X-Plex-Container-Size': size });
-    return this.page(mc, (m) => this.trackOf(m)).items;
+    return (await this.tracks(lib, { start: 0, size, sort: 'random' })).items;
+  }
+
+  async lyrics(trackId: string): Promise<Lyrics | null> {
+    const mc = await this.get(`/library/metadata/${enc(trackId)}`);
+    const m = (mc.Metadata as Meta[] | undefined)?.[0];
+    const streams = ((m?.Media as Meta[] | undefined) ?? [])
+      .flatMap((md) => (md.Part as Meta[] | undefined) ?? [])
+      .flatMap((pt) => (pt.Stream as Meta[] | undefined) ?? [])
+      .filter((st) => st.streamType === 4 && st.key);
+    // Timed lyrics first.
+    streams.sort((a, b) => Number(String(b.codec ?? b.format) === 'lrc') - Number(String(a.codec ?? a.format) === 'lrc'));
+    for (const st of streams) {
+      try {
+        const res = await fetch(`${this.baseUrl}${st.key}`, { headers: { 'X-Plex-Token': this.token, 'X-Plex-Client-Identifier': this.clientId }, signal: AbortSignal.timeout(10_000) });
+        if (!res.ok) continue;
+        const parsed = parseLrc(await res.text(), st.provider ? `Plex (${String(st.provider).replace(/^com\.plexapp\.agents\./, '')})` : 'Plex');
+        if (parsed) return parsed;
+      } catch {
+        /* try the next one */
+      }
+    }
+    return null;
   }
 
   async file(trackId: string): Promise<TrackFile> {

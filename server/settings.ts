@@ -54,6 +54,15 @@ export const DEFAULTS = {
     recentlyPlayed: true,
     /** The spinning record on the now-playing screen (each user can still turn it off). */
     turntable: true,
+    /** Lyrics on the now-playing screen (from Plex: sidecar .lrc/.txt files, embedded, or Plex's own). */
+    lyrics: true,
+    /** The Songs and Genres pages and the filter panel. */
+    browseSongs: true,
+    genres: true,
+  },
+  lyrics: {
+    /** Look lyrics up at LRCLIB (lrclib.net) when Plex has none. Sends artist, title, album and length there. */
+    lrclib: false,
   },
 };
 
@@ -156,6 +165,7 @@ export function publicView(s = settings()) {
     },
     features: s.features,
     access: s.access,
+    lyrics: { lrclib: s.lyrics.lrclib },
     configured: !!(s.plex.url && s.plex.token),
   };
 }

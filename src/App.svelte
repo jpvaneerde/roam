@@ -13,6 +13,8 @@
   import Artists from './pages/Artists.svelte';
   import Artist from './pages/Artist.svelte';
   import Search from './pages/Search.svelte';
+  import Songs from './pages/Songs.svelte';
+  import Genres from './pages/Genres.svelte';
   import Settings from './pages/Settings.svelte';
   import Admin from './pages/Admin.svelte';
 
@@ -116,6 +118,10 @@
       <Artists />
     {:else if seg[1] === 'artist' && seg[2]}
       {#key seg[2]}<Artist id={seg[2]} />{/key}
+    {:else if router.path === '/songs' && session.site?.features.browseSongs !== false}
+      <Songs />
+    {:else if router.path === '/genres' && session.site?.features.genres !== false}
+      <Genres />
     {:else if router.path === '/search'}
       <Search />
     {:else if router.path === '/settings'}

@@ -59,8 +59,75 @@ export interface SearchResult {
   tracks: Track[];
 }
 
-export type AlbumSort = 'added' | 'title' | 'artist' | 'year';
-export type ArtistSort = 'name' | 'added';
+export type Kind = 'album' | 'artist' | 'track';
+
+export const SORTS = {
+  album: ['added', 'title', 'artist', 'year', 'released', 'plays', 'lastPlayed', 'rating', 'random'],
+  artist: ['name', 'added', 'plays', 'lastPlayed', 'rating', 'random'],
+  track: ['title', 'artist', 'album', 'year', 'added', 'plays', 'lastPlayed', 'rating', 'duration', 'random'],
+} as const;
+/** Sorts that run newest/most/highest first unless asked otherwise. */
+export const DESC_BY_DEFAULT = new Set(['added', 'year', 'released', 'plays', 'lastPlayed', 'rating', 'duration']);
+export type AlbumSort = (typeof SORTS.album)[number];
+export type ArtistSort = (typeof SORTS.artist)[number];
+export type TrackSort = (typeof SORTS.track)[number];
+
+/** Browse filters. List values (genre, style, mood, label, country) are names and match any of them. */
+export interface Filters {
+  /** Title contains */
+  q?: string;
+  /** Artist name contains (albums, tracks) */
+  artist?: string;
+  /** Album title contains (tracks) */
+  album?: string;
+  genre?: string[];
+  style?: string[];
+  mood?: string[];
+  /** Record label (albums) */
+  label?: string[];
+  /** Artist country */
+  country?: string[];
+  /** Decades, e.g. 1980 */
+  decade?: number[];
+  yearFrom?: number;
+  yearTo?: number;
+  played?: 'played' | 'unplayed';
+  /** Minimum star rating 1–5 */
+  rating?: number;
+  /** Added in the last N days */
+  addedDays?: number;
+}
+
+/** The values a filter can take in a library (for the filter panel). */
+export interface FilterOptions {
+  genre: string[];
+  style: string[];
+  mood: string[];
+  label: string[];
+  country: string[];
+  decade: number[];
+}
+
+export interface LyricLine {
+  /** Milliseconds */
+  t: number;
+  text: string;
+}
+
+export interface Lyrics {
+  /** Timed lines (synced) or null for plain text only. */
+  lines: LyricLine[] | null;
+  text: string;
+  source: string;
+}
+
+export interface Browse<S> {
+  start: number;
+  size: number;
+  sort: S;
+  desc?: boolean;
+  filters?: Filters;
+}
 
 /** Where a track's file can be read (server side only; never sent to browsers). */
 export interface TrackFile {
@@ -76,8 +143,12 @@ export interface MusicSource {
   /** Checks the connection; returns the server's name and version. */
   test(): Promise<{ name: string; version: string }>;
   libraries(): Promise<Library[]>;
-  artists(lib: string, opts: { start: number; size: number; sort: ArtistSort; letter?: string }): Promise<Page<Artist>>;
-  albums(lib: string, opts: { start: number; size: number; sort: AlbumSort; genre?: string }): Promise<Page<Album>>;
+  artists(lib: string, opts: Browse<ArtistSort>): Promise<Page<Artist>>;
+  albums(lib: string, opts: Browse<AlbumSort>): Promise<Page<Album>>;
+  tracks(lib: string, opts: Browse<TrackSort>): Promise<Page<Track>>;
+  filterOptions(lib: string, kind: Kind): Promise<FilterOptions>;
+  /** Lyrics the music server has for this track (sidecar .lrc/.txt, embedded, or its own provider). */
+  lyrics(trackId: string): Promise<Lyrics | null>;
   artist(id: string): Promise<{ artist: Artist; albums: Album[] }>;
   album(id: string): Promise<{ album: Album; tracks: Track[] }>;
   track(id: string): Promise<Track>;

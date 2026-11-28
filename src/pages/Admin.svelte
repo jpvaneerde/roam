@@ -11,7 +11,8 @@
     plex: { url: string; token: string; libraries: string[]; scrobble: boolean; clientId: string; hasToken: boolean; tokenFromEnv: boolean; urlFromEnv: boolean };
     streaming: { allowOriginal: boolean; defaultQuality: Quality; format: 'mp3' | 'aac' | 'opus'; bitrates: { low: number; medium: number; high: number }; allowDownload: boolean };
     access: { usersCanInvite: boolean };
-    features: { search: boolean; recentlyPlayed: boolean; turntable: boolean };
+    features: { search: boolean; recentlyPlayed: boolean; turntable: boolean; lyrics: boolean; browseSongs: boolean; genres: boolean };
+    lyrics: { lrclib: boolean };
   }
   interface UserRow {
     id: string;
@@ -318,8 +319,14 @@
     <label class="check"><input type="checkbox" bind:checked={s.features.search} /><span>Search</span></label>
     <label class="check"><input type="checkbox" bind:checked={s.features.recentlyPlayed} /><span>“Recently played” on the home page</span></label>
     <label class="check"><input type="checkbox" bind:checked={s.features.turntable} /><span>Turntable on the now-playing screen<small class="muted">People can still choose the big cover instead.</small></span></label>
+    <label class="check"><input type="checkbox" bind:checked={s.features.browseSongs} /><span>Songs page<small class="muted">Browse and filter every song in the library.</small></span></label>
+    <label class="check"><input type="checkbox" bind:checked={s.features.genres} /><span>Genres page and genre shortcuts on Home</span></label>
     <label class="check"><input type="checkbox" bind:checked={s.access.usersCanInvite} /><span>Everyone may invite people<small class="muted">Otherwise only admins can.</small></span></label>
-    <div><button class="btn primary" onclick={() => save(['features', 'access'])} disabled={busy}>Save</button></div>
+
+    <h3>Lyrics</h3>
+    <label class="check"><input type="checkbox" bind:checked={s.features.lyrics} /><span>Show lyrics<small class="muted">From Plex: <code>.lrc</code>/<code>.txt</code> files next to the songs (what LyricSync makes), embedded lyrics, or Plex's own lyrics. Timed lyrics follow the music.</small></span></label>
+    <label class="check"><input type="checkbox" bind:checked={s.lyrics.lrclib} disabled={!s.features.lyrics} /><span>Look up missing lyrics at LRCLIB<small class="muted">Free online lyrics database (lrclib.net). Sends the artist, title, album and length of songs without lyrics there; answers are kept, so each song is looked up once.</small></span></label>
+    <div><button class="btn primary" onclick={() => save(['features', 'access', 'lyrics'])} disabled={busy}>Save</button></div>
   </section>
 {:else if tab === 'people'}
   <section class="card pad">

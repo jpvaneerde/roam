@@ -5,6 +5,7 @@
   import Seek from './Seek.svelte';
   import Volume from './Volume.svelte';
   import Icon from './Icon.svelte';
+  import { session } from '../session.svelte';
 
   const t = $derived(player.current);
 </script>
@@ -28,7 +29,10 @@
     </div>
     <div class="right">
       <Volume />
-      <button class="btn ghost small" aria-label="Queue" title="Queue" onclick={() => (player.expanded = true)}><Icon name="queue" /></button>
+      {#if session.site?.features.lyrics !== false}
+        <button class="btn ghost small" aria-label="Lyrics" title="Lyrics" onclick={() => ((player.openSide = 'lyrics'), (player.expanded = true))}><Icon name="mic" /></button>
+      {/if}
+      <button class="btn ghost small" aria-label="Queue" title="Queue" onclick={() => ((player.openSide = 'queue'), (player.expanded = true))}><Icon name="queue" /></button>
     </div>
     <button class="mobile-play" aria-label={player.playing ? 'Pause' : 'Play'} onclick={() => player.toggle()}>
       <Icon name={player.playing ? 'pause' : 'play'} size="1.5em" />

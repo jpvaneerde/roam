@@ -34,6 +34,8 @@ class Player {
   info = $state<PlayInfo | null>(null);
   /** The full-screen now-playing view. */
   expanded = $state(false);
+  /** Open the now-playing view with this beside it (set just before expanding). */
+  openSide: 'queue' | 'lyrics' | null = null;
 
   current = $derived(this.index >= 0 ? (this.queue[this.index] ?? null) : null);
   duration = $derived((this.current?.duration ?? 0) / 1000);

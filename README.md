@@ -9,8 +9,17 @@ like JPlay), their own look and their own queue that follows them between device
 
 ## What it does
 
-- **Browse**: home (recently played / recently added), albums (sort by added, title, artist, year), artists,
-  album and artist pages, search. Infinite scrolling.
+- **Browse**: home (saved views, genres, recently played / recently added), albums, artists, songs, genres &
+  decades / styles / moods / labels / countries, album and artist pages, search. Infinite scrolling.
+- **Filter & sort** (Albums, Artists, Songs): title search, artist / album name contains, any of several genres,
+  styles, moods, labels, countries and decades, a year range, played / never played, minimum rating, recently
+  added; sort by date added, title, artist, album, year, release date, most played, last played, rating, length
+  or random, either direction. Filters live in the address, so Back works and views can be shared. **Save a
+  view** to get it on your home page. Genres, labels and years on album and artist pages link to filtered lists.
+- **Lyrics**: from Plex (`.lrc` / `.txt` files next to the songs — what LyricSync makes — embedded lyrics or
+  Plex's own). Timed lyrics follow the music and you can tap a line to jump there; plain lyrics scroll.
+  Optionally looks up missing lyrics at [LRCLIB](https://lrclib.net) (admin switch, off by default; answers are
+  cached).
 - **Play**: a queue with play next / add to queue / reorder (drag or move up) / remove, shuffle and repeat,
   seeking, the next track loaded early so there's no gap, keyboard shortcuts, lock-screen and headphone controls
   (Media Session), a turntable now-playing screen with the cover as the record label.
@@ -18,12 +27,17 @@ like JPlay), their own look and their own queue that follows them between device
   ffmpeg in the Roam pod to MP3, AAC or Opus at the bitrate for the chosen quality. Small MP3/AAC files are
   always sent as they are. Plays are reported back to Plex (optional), so Plexamp's play counts stay right.
 - **Per person (Settings)**: theme (dark, light, retro, follow device), accent colour (presets or any colour),
-  spacing, cover size and shape (square / rounded / record), turntable or big cover, blurred backdrop, quality on
-  Wi-Fi and on mobile data, preload, remembered queue, shortcuts, start page, library.
+  spacing, cover size and shape (square / rounded / record), turntable or big cover, blurred backdrop, lyrics size
+  and whether they open by themselves, quality on Wi-Fi and on mobile data, preload, remembered queue, shortcuts,
+  start page, default album sort, saved views, library.
 - **Per site (Admin)**: Plex connection (sign in with Plex, or address + token) and which music libraries to
   show; logo words, tagline, default theme and accent; whether originals are allowed, default quality, stream
-  format, bitrates for low/medium/high, downloads; search, recently played, turntable, who may invite; people
-  (roles, turn off, delete) and all invites.
+  format, bitrates for low/medium/high, downloads; search, recently played, turntable, Songs page, Genres page,
+  lyrics, LRCLIB lookups, who may invite; people (roles, turn off, delete) and all invites.
+
+Filters are sent to Plex as its own filter fields (`genre=`, `decade=`, `year>>=`, `album.genre=` for songs, …).
+They are tested against the mock server; if one behaves oddly on a real Plex, the mapping is in
+`server/sources/plex.ts` (`FIELDS`).
 
 ## How it fits together
 

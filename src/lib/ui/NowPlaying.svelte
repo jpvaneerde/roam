@@ -9,11 +9,16 @@
   import Seek from './Seek.svelte';
   import Volume from './Volume.svelte';
   import Icon from './Icon.svelte';
+  import LyricsPanel from './LyricsPanel.svelte';
 
   const t = $derived(player.current);
   const turntable = $derived(session.site?.features.turntable !== false && session.prefs?.nowPlaying !== 'cover');
   const backdrop = $derived(session.prefs?.backdrop !== false);
-  let showQueue = $state(false);
+  const lyricsOn = $derived(session.site?.features.lyrics !== false);
+  // What's beside the turntable: the queue, the lyrics, or nothing.
+  let side = $state<'queue' | 'lyrics' | null>(player.openSide ?? (session.prefs?.lyricsOpen && session.site?.features.lyrics !== false ? 'lyrics' : null));
+  player.openSide = null;
+  const toggleSide = (what: 'queue' | 'lyrics') => (side = side === what ? null : what);
 
   const infoText = $derived.by(() => {
     const i = player.info;
@@ -40,11 +45,16 @@
     {/if}
     <header>
       <button class="btn ghost" onclick={() => (player.expanded = false)} aria-label="Close"><Icon name="down" size="1.4em" /></button>
-      <span class="muted small">{showQueue ? 'Queue' : 'Now playing'}</span>
-      <button class="btn ghost queue-toggle" class:on={showQueue} onclick={() => (showQueue = !showQueue)} aria-pressed={showQueue} aria-label="Queue"><Icon name="queue" size="1.3em" /></button>
+      <span class="muted small">{side === 'queue' ? 'Queue' : side === 'lyrics' ? 'Lyrics' : 'Now playing'}</span>
+      <span class="side-btns">
+        {#if lyricsOn}
+          <button class="btn ghost queue-toggle" class:on={side === 'lyrics'} onclick={() => toggleSide('lyrics')} aria-pressed={side === 'lyrics'} aria-label="Lyrics" title="Lyrics"><Icon name="mic" size="1.3em" /></button>
+        {/if}
+        <button class="btn ghost queue-toggle" class:on={side === 'queue'} onclick={() => toggleSide('queue')} aria-pressed={side === 'queue'} aria-label="Queue" title="Queue"><Icon name="queue" size="1.3em" /></button>
+      </span>
     </header>
 
-    <div class="body" class:queue-open={showQueue}>
+    <div class="body" class:queue-open={!!side}>
       <section class="stage">
         <div class="visual">
           {#if turntable}
@@ -74,6 +84,9 @@
         </div>
       </section>
 
+      {#if side === 'lyrics'}
+        <section class="queue lyrics-side" aria-label="Lyrics"><LyricsPanel /></section>
+      {:else if side === 'queue'}
       <section class="queue" aria-label="Queue">
         <div class="qhead">
           <h2>Up next</h2>
@@ -105,6 +118,7 @@
           {/each}
         </ol>
       </section>
+      {/if}
     </div>
   </div>
 {/if}
@@ -230,6 +244,13 @@
   }
   .queue-open .queue {
     display: flex;
+  }
+  .lyrics-side {
+    padding: 0;
+  }
+  .side-btns {
+    display: flex;
+    gap: 0.25rem;
   }
   .qhead {
     display: flex;

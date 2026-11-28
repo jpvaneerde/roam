@@ -51,7 +51,7 @@ export interface Prefs {
   gridSize: 's' | 'm' | 'l';
   coverShape: 'square' | 'rounded' | 'record';
   startPage: 'home' | 'albums' | 'artists';
-  albumSort: 'added' | 'title' | 'artist' | 'year';
+  albumSort: string;
   quality: '' | Quality;
   mobileQuality: '' | Quality;
   preload: boolean;
@@ -60,6 +60,9 @@ export interface Prefs {
   backdrop: boolean;
   shortcuts: boolean;
   library: string;
+  lyricsOpen: boolean;
+  lyricsSize: 's' | 'm' | 'l';
+  savedViews: { name: string; path: string }[];
 }
 
 export interface Site {
@@ -71,7 +74,8 @@ export interface Site {
     format: 'mp3' | 'aac' | 'opus';
     allowDownload: boolean;
   };
-  features: { search: boolean; recentlyPlayed: boolean; turntable: boolean };
+  features: { search: boolean; recentlyPlayed: boolean; turntable: boolean; lyrics: boolean; browseSongs: boolean; genres: boolean };
+  lyrics: { lrclib: boolean };
   access: { usersCanInvite: boolean };
   configured: boolean;
 }
@@ -176,4 +180,19 @@ export function time(ms: number) {
   const m = Math.floor((s % 3600) / 60);
   const sec = String(s % 60).padStart(2, '0');
   return h ? `${h}:${String(m).padStart(2, '0')}:${sec}` : `${m}:${sec}`;
+}
+
+export interface FilterOptions {
+  genre: string[];
+  style: string[];
+  mood: string[];
+  label: string[];
+  country: string[];
+  decade: number[];
+}
+
+export interface Lyrics {
+  lines: { t: number; text: string }[] | null;
+  text: string;
+  source: string;
 }

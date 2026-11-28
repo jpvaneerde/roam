@@ -2,6 +2,7 @@
 // Empty strings mean "use the site default" (set by an admin).
 
 import { clean, QUALITIES, THEMES } from './settings.ts';
+import { SORTS } from './sources/types.ts';
 
 export const DEFAULT_PREFS = {
   theme: '' as '' | (typeof THEMES)[number],
@@ -13,7 +14,8 @@ export const DEFAULT_PREFS = {
   /** Corner style of covers: square like CDs or round like records. */
   coverShape: 'square' as 'square' | 'rounded' | 'record',
   startPage: 'home' as 'home' | 'albums' | 'artists',
-  albumSort: 'added' as 'added' | 'title' | 'artist' | 'year',
+  /** Default sort of the Albums page. */
+  albumSort: 'added' as (typeof SORTS.album)[number],
   /** Streaming quality on Wi-Fi/wired, and on mobile data ('' = site default). */
   quality: '' as '' | (typeof QUALITIES)[number],
   mobileQuality: '' as '' | (typeof QUALITIES)[number],
@@ -29,6 +31,11 @@ export const DEFAULT_PREFS = {
   shortcuts: true,
   /** Which music library to browse when there are several ('' = all). */
   library: '',
+  /** Open the lyrics next to the turntable whenever a track has them. */
+  lyricsOpen: false,
+  lyricsSize: 'm' as 's' | 'm' | 'l',
+  /** Filtered/sorted browse pages saved by name (shown on Home). */
+  savedViews: [] as { name: string; path: string }[],
 };
 
 export type Prefs = typeof DEFAULT_PREFS;
@@ -39,14 +46,22 @@ const ONE_OF: Partial<Record<keyof Prefs, readonly string[]>> = {
   gridSize: ['s', 'm', 'l'],
   coverShape: ['square', 'rounded', 'record'],
   startPage: ['home', 'albums', 'artists'],
-  albumSort: ['added', 'title', 'artist', 'year'],
+  albumSort: SORTS.album,
   quality: ['', ...QUALITIES],
   mobileQuality: ['', ...QUALITIES],
   nowPlaying: ['turntable', 'cover'],
+  lyricsSize: ['s', 'm', 'l'],
 };
 
 export function cleanPrefs(input: unknown): Prefs {
-  const p = clean(DEFAULT_PREFS, input);
+  const raw = (input && typeof input === 'object' ? input : {}) as Record<string, unknown>;
+  const p = clean({ ...DEFAULT_PREFS, savedViews: [] as string[] }, { ...raw, savedViews: [] }) as unknown as Prefs;
+  // Saved views: [{ name, path }] where path is an in-app browse address.
+  p.savedViews = (Array.isArray(raw.savedViews) ? raw.savedViews : [])
+    .filter((v): v is { name: string; path: string } => !!v && typeof v.name === 'string' && typeof v.path === 'string')
+    .filter((v) => /^\/(albums|artists|songs|genres)(\?|$)/.test(v.path))
+    .slice(0, 30)
+    .map((v) => ({ name: v.name.trim().slice(0, 40) || 'View', path: v.path.slice(0, 600) }));
   for (const [k, allowed] of Object.entries(ONE_OF)) {
     const key = k as keyof Prefs;
     if (!allowed!.includes(p[key] as string)) (p as Record<string, unknown>)[key] = DEFAULT_PREFS[key];

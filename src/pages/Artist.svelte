@@ -2,6 +2,7 @@
   import { untrack } from 'svelte';
   import { api, art, type Album, type Artist } from '../lib/server';
   import { playArtist } from '../lib/actions';
+  import { router } from '../lib/router.svelte';
   import AlbumGrid from '../lib/ui/AlbumGrid.svelte';
   import Cover from '../lib/ui/Cover.svelte';
   import Icon from '../lib/ui/Icon.svelte';
@@ -37,7 +38,10 @@
     <div class="info">
       <span class="kind muted">Artist</span>
       <h1>{artist.name}</h1>
-      <p class="muted">{albums.length} {albums.length === 1 ? 'album' : 'albums'}{artist.genres?.length ? ` · ${artist.genres.slice(0, 3).join(', ')}` : ''}</p>
+      <p class="muted">
+        {albums.length} {albums.length === 1 ? 'album' : 'albums'}
+        {#each (artist.genres ?? []).slice(0, 4) as g, i (g)}{i ? ', ' : ' · '}<a href="/artists?genre={encodeURIComponent(g)}" onclick={router.link}>{g}</a>{/each}
+      </p>
       <div class="row-gap">
         <button class="btn primary big" onclick={() => playArtist(artist!.id, false)}><Icon name="play" /> Play</button>
         <button class="btn big" onclick={() => playArtist(artist!.id, true)}><Icon name="shuffle" /> Shuffle</button>
@@ -75,6 +79,9 @@
   }
   .info p {
     margin: 0 0 0.6rem;
+  }
+  .info p a {
+    color: inherit;
   }
   .kind {
     font-size: 0.75rem;
