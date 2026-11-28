@@ -17,6 +17,10 @@ env:
 jobs:
   build:
     runs-on: ubuntu-latest
+    env:
+      # A fine-grained token with "Contents: read and write" on jpvaneerde/argocd (repo secret).
+      # Without it, images are still built; they just aren't rolled out by themselves.
+      ARGOCD_TOKEN: ${{ secrets.ARGOCD_REPO_TOKEN }}
     steps:
       - uses: actions/checkout@v4
 
@@ -74,3 +78,16 @@ jobs:
           labels: ${{ steps.meta.outputs.labels }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
+
+      - name: Deploy (pin this build in jpvaneerde/argocd; Argo CD rolls it out)
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && env.ARGOCD_TOKEN != ''
+        run: |
+          TAG="sha-${GITHUB_SHA::7}"
+          git clone --depth 1 "https://x-access-token:${ARGOCD_TOKEN}@github.com/jpvaneerde/argocd.git" "$RUNNER_TEMP/argocd"
+          cd "$RUNNER_TEMP/argocd"
+          sed -i "s|^    newTag: .*|    newTag: ${TAG}|" apps/roam/kustomization.yaml
+          git diff --quiet && exit 0
+          git config user.name "roam build"
+          git config user.email "actions@github.com"
+          git commit -am "roam: deploy ${TAG}" -m "From ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/commit/${GITHUB_SHA}"
+          for i in 1 2 3; do git push && break; git pull --rebase; done

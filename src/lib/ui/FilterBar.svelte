@@ -123,7 +123,12 @@
 {/if}
 
 {#if open}
+  <button class="scrim" aria-label="Close filters" onclick={() => (open = false)}></button>
   <div class="panel card">
+    <div class="sheet-head">
+      <strong>Filters</strong>
+      {#if count}<button class="btn ghost small" onclick={clearAll}>Clear all</button>{/if}
+    </div>
     {#if offers.artist || offers.album}
       <div class="two">
         {#if offers.artist}
@@ -189,6 +194,7 @@
         </div>
       </div>
     </div>
+    <button class="btn primary big done" onclick={() => (open = false)}>Done</button>
   </div>
 {/if}
 
@@ -289,6 +295,55 @@
   }
   .year {
     width: 6.5em !important;
+  }
+  .scrim,
+  .sheet-head,
+  .done {
+    display: none;
+  }
+  /* Phones: the filters slide up as a sheet; the results show when it's closed. */
+  @media (max-width: 760px) {
+    .scrim {
+      display: block;
+      position: fixed;
+      inset: 0;
+      z-index: 70;
+      background: rgba(0, 0, 0, 0.45);
+    }
+    .panel {
+      position: fixed;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      z-index: 71;
+      max-height: 85vh;
+      overflow-y: auto;
+      margin: 0;
+      border-radius: 18px 18px 0 0;
+      background: var(--bg-2);
+      padding-bottom: calc(1rem + env(safe-area-inset-bottom));
+      animation: sheet 0.22s cubic-bezier(0.2, 0.8, 0.2, 1);
+    }
+    .sheet-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 1.15rem;
+    }
+    .done {
+      display: inline-flex;
+      position: sticky;
+      bottom: 0;
+      width: 100%;
+    }
+    .bar .find {
+      flex-basis: 100%;
+    }
+  }
+  @keyframes sheet {
+    from {
+      transform: translateY(100%);
+    }
   }
   .save {
     display: flex;

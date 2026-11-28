@@ -8,4 +8,5 @@
   `server/prefs.ts` DEFAULT_PREFS (+ `src/lib/server.ts` Prefs + `src/pages/Settings.svelte`).
 - Music sources implement `server/sources/types.ts` MusicSource. Plex tokens never go to the browser.
 - Test against the mock: `npm run dev:mock-plex` (token `mock-token`). `npm run check` must pass.
-- Images build on GHCR (amd64); manifests live in jpvaneerde/argocd under apps/roam.
+- Images build on GHCR (amd64); manifests live in jpvaneerde/argocd under apps/roam. The build pins each new
+  `sha-…` tag there (secret ARGOCD_REPO_TOKEN) and Argo CD auto-syncs it.

@@ -12,6 +12,25 @@
 
   let { children }: { children: Snippet } = $props();
 
+  // Phones: the Back button/gesture closes now playing instead of leaving the page.
+  let pushed = false;
+  $effect(() => {
+    if (player.expanded && !pushed) {
+      history.pushState({ ...(history.state ?? {}), np: true }, '');
+      pushed = true;
+    } else if (!player.expanded && pushed) {
+      pushed = false;
+      if (history.state?.np) history.back();
+    }
+    document.documentElement.classList.toggle('np-open', player.expanded);
+  });
+  function onPop() {
+    if (pushed) {
+      pushed = false;
+      player.expanded = false;
+    }
+  }
+
   const links = $derived([
     { href: '/', label: 'Home', icon: 'home' },
     { href: '/albums', label: 'Albums', icon: 'album' },
@@ -63,6 +82,8 @@
     {/each}
   </nav>
 </div>
+
+<svelte:window onpopstate={onPop} />
 
 <PlayerBar />
 {#if player.expanded}<NowPlaying />{/if}

@@ -36,6 +36,16 @@ like JPlay), their own look and their own queue that follows them between device
 - **Radio**: an endless mix from an artist, album, song, genre, mood or any mix. Starts with ~15 songs and adds
   20 more whenever about 6 are left, leaving out what it already played. "Similar" comes from Plex's similar
   artists (when they're in your library) and artists sharing a style or genre.
+- **Casting**: Google Cast (Chromecast, Google/Nest speakers, TVs with Cast) from Chrome on Android and computers,
+  AirPlay from Safari on iPhone/iPad/Mac, and the browser's own Remote Playback elsewhere. With Google Cast the
+  device plays a queue of signed song links by itself (your phone can sleep) and Roam keeps it topped up, radio
+  included; play/pause, seek, skip, volume and the queue all control the device. Cast devices get the original
+  file when they can play it.
+- **Phones**: install it to the home screen (icons, standalone). Swipe the mini player left/right to skip and up
+  to open now playing; swipe down (or Back) to close it; swipe the record to skip. Long-press a song for its
+  menu; menus and filters open as sheets from the bottom; drag the queue by its handle; sleep timer (15–90 min
+  or end of the song); lock-screen and headphone controls. One audio element for the whole session, so iPhones
+  keep playing in the background and AirPlay stays connected.
 - **Streaming**: the original file (FLAC passes straight through and seeks with HTTP ranges), or converted by
   ffmpeg in the Roam pod to MP3, AAC or Opus at the bitrate for the chosen quality. Small MP3/AAC files are
   always sent as they are. Plays are reported back to Plex (optional), so Plexamp's play counts stay right.
@@ -99,20 +109,20 @@ Everything else is on the admin page.
 
 ## Deploy
 
-GitHub Actions checks, builds, smoke-tests against the mock Plex and pushes `ghcr.io/jpvaneerde/roam:latest`
-(and `sha-…`) on every push to `main`.
+GitHub Actions checks, builds, smoke-tests against the mock Plex and pushes `ghcr.io/jpvaneerde/roam` (`latest`
+and `sha-…`) on every push to `main`. Then it writes the new `sha-…` tag into
+`jpvaneerde/argocd` → `apps/roam/kustomization.yaml`, and Argo CD (auto-sync) rolls it out. That last step needs
+a repo secret **`ARGOCD_REPO_TOKEN`**: a fine-grained GitHub token with *Contents: read and write* on
+`jpvaneerde/argocd`. Without it, images are built but not rolled out (`kubectl -n roam rollout restart
+deployment/roam` picks up `latest`).
 
-`deploy/` has starting manifests (namespace, Longhorn PVC, deployment, service, ingress for
-`roam.jplay.cloud`). Copy them to `jpvaneerde/argocd` under `apps/roam` like JPlay, and:
+The manifests live in `jpvaneerde/argocd` under `apps/roam` (Application: `applications/roam-app.yaml`);
+`deploy/` here is a standalone copy for other clusters. Once:
 
-1. Match `ingressClassName` and the cert-manager issuer in `ingress.yaml` to your other apps.
-2. Create the `roam` secret (see `secret.example.yaml`) with at least `ADMIN_EMAIL`.
-3. Make sure the pod can reach the Synology's Plex port (32400) on the LAN.
-4. Add a DNS record for `roam.jplay.cloud` at Strato, the same way as `jplay.cloud`.
-5. Open `https://roam.jplay.cloud/register`, register with the admin email, then **Admin → Music server →
-   Sign in with Plex** and pick the Synology's local address.
-
-Roll out a new `latest`: `kubectl -n roam rollout restart deployment/roam`.
+1. DNS: `roam.jplay.cloud` at Strato, the same way as `jplay.cloud` (the certificate follows).
+2. Optional single sign-on: the `roam-oidc` secret (see `apps/roam/oidc-secret.example.yaml`).
+3. Open `https://roam.jplay.cloud/register`, register with the admin email, then **Admin → Music server →
+   Sign in with Plex** and pick the Synology's local address (port 32400).
 
 **Backups:** a Longhorn snapshot of `roam-data`, or a consistent copy:
 

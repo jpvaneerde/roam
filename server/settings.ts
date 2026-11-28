@@ -61,6 +61,8 @@ export const DEFAULTS = {
     genres: true,
     /** Mixes (playlists made from a few choices) and radio (endless mixes). */
     mixes: true,
+    /** Casting to Chromecast / Google speakers (Chrome) and AirPlay (Safari). */
+    cast: true,
   },
   lyrics: {
     /** Look lyrics up at LRCLIB (lrclib.net) when Plex has none. Sends artist, title, album and length there. */

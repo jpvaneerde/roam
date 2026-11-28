@@ -408,3 +408,39 @@ select.inline {
   background: var(--accent);
   color: var(--accent-ink);
 }
+
+/* ---------- phones and touch ---------- */
+button,
+a,
+input,
+select,
+label {
+  touch-action: manipulation; /* no double-tap zoom delay */
+}
+html.np-open,
+html.np-open body {
+  overflow: hidden; /* the page doesn't scroll behind now playing */
+}
+@media (pointer: coarse) {
+  .btn.small {
+    min-height: 40px;
+    min-width: 40px;
+  }
+  .seg button {
+    min-height: 40px;
+  }
+  /* Nothing hides behind hover on a touch screen. */
+  :root {
+    -webkit-tap-highlight-color: transparent;
+  }
+}
+@media (max-width: 760px) {
+  .page-head h1 {
+    font-size: 1.7rem;
+  }
+  input:not([type='checkbox']):not([type='radio']):not([type='range']),
+  select,
+  textarea {
+    font-size: 16px; /* iOS zooms into smaller inputs */
+  }
+}

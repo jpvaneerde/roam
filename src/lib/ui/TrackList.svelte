@@ -8,6 +8,9 @@
   import More from './More.svelte';
   import Cover from './Cover.svelte';
   import { trackRadio } from '../actions';
+  import { longpress } from '../gestures';
+
+  let menuFor = $state<string | null>(null);
 
   /** album: numbers + discs, no covers. mixed: covers + album names (search, artist top). */
   let { tracks, mode = 'album' }: { tracks: Track[]; mode?: 'album' | 'mixed' } = $props();
@@ -28,7 +31,7 @@
     {/if}
     {@const on = player.current?.id === t.id}
     <li class="row" class:on>
-      <button class="hit" onclick={() => play(i)} aria-label="Play {t.title}">
+      <button class="hit" onclick={() => play(i)} aria-label="Play {t.title}" use:longpress={() => (menuFor = t.id + ':' + i)}>
         <span class="num tabular">
           {#if on && player.playing}<span class="eq" aria-label="Playing"><i></i><i></i><i></i></span>
           {:else if mode === 'mixed'}<span class="mini"><Cover thumb={t.thumb} size={48} /></span>
@@ -42,6 +45,8 @@
         <span class="dur muted tabular">{time(t.duration)}</span>
       </button>
       <More
+        title={t.title}
+        bind:open={() => menuFor === t.id + ':' + i, (v) => (menuFor = v ? t.id + ':' + i : null)}
         label="More for {t.title}"
         items={[
           { label: 'Play next', icon: 'playnext', run: () => { player.playNext([t]); toast.show(`“${t.title}” plays next`); } },

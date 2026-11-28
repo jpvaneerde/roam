@@ -4,6 +4,7 @@
   import { session } from './lib/session.svelte';
   import { player } from './lib/player.svelte';
   import { libraries } from './lib/library.svelte';
+  import { cast } from './lib/cast.svelte';
   import Shell from './lib/ui/Shell.svelte';
   import Login from './pages/Login.svelte';
   import Register from './pages/Register.svelte';
@@ -54,6 +55,7 @@
       if (id && configured) {
         void libraries.load();
         void player.restore();
+        if (session.site?.features.cast !== false) cast.init();
       }
     });
   });

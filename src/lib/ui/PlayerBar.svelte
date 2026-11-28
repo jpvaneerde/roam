@@ -6,20 +6,35 @@
   import Volume from './Volume.svelte';
   import Icon from './Icon.svelte';
   import { session } from '../session.svelte';
+  import { cast } from '../cast.svelte';
+  import CastButton from './CastButton.svelte';
+  import { swipe } from '../gestures';
+
+  let shift = $state(0);
 
   const t = $derived(player.current);
 </script>
 
 {#if t}
-  <div class="bar" role="region" aria-label="Player">
+  <div
+    class="bar"
+    role="region"
+    aria-label="Player"
+    use:swipe={{
+      left: () => player.nextTrack(),
+      right: () => player.prevTrack(),
+      up: () => (player.expanded = true),
+      move: (dx) => (shift = dx),
+      end: () => (shift = 0),
+    }}>
     <div class="progress-line" style:width="{player.duration ? (player.position / player.duration) * 100 : 0}%"></div>
-    <div class="now">
+    <div class="now" style:transform={shift ? `translateX(${shift * 0.4}px)` : undefined} style:opacity={shift ? 1 - Math.min(0.6, Math.abs(shift) / 300) : undefined}>
       <button class="disc" class:spin={player.playing} onclick={() => (player.expanded = true)} aria-label="Open now playing">
         <span class="label" style:background-image={t.thumb ? `url("${art(t.thumb, 64)}")` : undefined}></span>
       </button>
       <button class="text" onclick={() => (player.expanded = true)}>
         <span class="title">{t.title}</span>
-        <span class="artist muted">{#if player.radio}<span class="on-air"><Icon name="radio" size="0.95em" /> {player.radio.label}</span> · {/if}{t.artist}</span>
+        <span class="artist muted">{#if cast.active}<span class="on-air"><Icon name="cast" size="0.95em" /> {cast.device}</span> · {/if}{#if player.radio}<span class="on-air"><Icon name="radio" size="0.95em" /> {player.radio.label}</span> · {/if}{t.artist}</span>
       </button>
       {#if player.error}<span class="err" title={player.error}>!</span>{/if}
     </div>
@@ -28,6 +43,7 @@
       <Seek />
     </div>
     <div class="right">
+      <CastButton />
       <Volume />
       {#if session.site?.features.lyrics !== false}
         <button class="btn ghost small" aria-label="Lyrics" title="Lyrics" onclick={() => ((player.openSide = 'lyrics'), (player.expanded = true))}><Icon name="mic" /></button>
@@ -41,7 +57,6 @@
   </div>
 {/if}
 
-<svelte:window onpopstate={() => (player.expanded = false)} />
 
 <style>
   .bar {
@@ -64,6 +79,7 @@
     display: none;
   }
   .now {
+    touch-action: pan-y;
     display: flex;
     align-items: center;
     gap: 0.75rem;

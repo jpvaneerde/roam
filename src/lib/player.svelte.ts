@@ -5,6 +5,19 @@
 import { api, art, type MixRules, type PlayInfo, type Quality, type Track } from './server';
 import { session } from './session.svelte';
 import { libraries } from './library.svelte';
+import { IOS, outputs, watchOutputs } from './outputs.svelte';
+
+/** A device playing for us (Google Cast). While attached, controls go there and <audio> stays quiet. */
+export interface RemoteTarget {
+  loadFrom(index: number, at: number, autoplay: boolean): void;
+  play(): void;
+  pause(): void;
+  seek(seconds: number): void;
+  setVolume(v: number): void;
+  setMuted(m: boolean): void;
+  /** The queue changed around the current track. */
+  resync(): void;
+}
 
 /** A radio: the queue never runs out; more songs like the start are added as you listen. */
 export interface Radio {
@@ -43,6 +56,9 @@ class Player {
   /** The full-screen now-playing view. */
   expanded = $state(false);
   radio = $state<Radio | null>(null);
+  /** Sleep timer: stop at this time, or at the end of the track. */
+  sleep = $state<{ until: number | null; endOfTrack: boolean } | null>(null);
+  remote: RemoteTarget | null = null;
   /** Open the now-playing view with this beside it (set just before expanding). */
   openSide: 'queue' | 'lyrics' | null = null;
 
@@ -92,6 +108,7 @@ class Player {
     this.queue.splice(this.index + 1, 0, ...tracks);
     this.dropPreload();
     this.save();
+    this.remote?.resync();
   }
 
   /** Add tracks at the end of the queue. */
@@ -99,6 +116,7 @@ class Player {
     if (!this.current) return void this.playList(tracks);
     this.queue.push(...tracks);
     this.save();
+    this.remote?.resync();
   }
 
   removeAt(i: number) {
@@ -113,6 +131,7 @@ class Player {
       this.dropPreload();
     }
     this.save();
+    this.remote?.resync();
   }
 
   move(from: number, to: number) {
@@ -123,6 +142,7 @@ class Player {
     this.index = cur ? this.queue.indexOf(cur) : -1;
     this.dropPreload();
     this.save();
+    this.remote?.resync();
   }
 
   /** Start a radio: the first songs now, more as you listen. */
@@ -169,6 +189,7 @@ class Player {
 
   clear() {
     this.radio = null;
+    if (this.remote) this.remote.pause();
     this.audio?.pause();
     this.audio?.removeAttribute('src');
     this.dropPreload();
@@ -197,6 +218,7 @@ class Player {
 
   async play() {
     if (!this.current) return;
+    if (this.remote) return this.remote.play();
     if (!this.audio?.src) return this.load(this.position, true);
     try {
       await this.audio.play();
@@ -206,6 +228,7 @@ class Player {
   }
 
   pause() {
+    if (this.remote) return this.remote.pause();
     this.audio?.pause();
   }
 
@@ -230,13 +253,18 @@ class Player {
   }
 
   seek(seconds: number) {
-    if (!this.current || !this.audio) return;
+    if (!this.current || (!this.audio && !this.remote)) return;
     const t = Math.max(0, Math.min(seconds, this.duration - 0.5));
     this.position = t;
+    if (this.remote) {
+      this.remote.seek(t);
+      return;
+    }
+    const el = this.audio!;
     if (this.info?.mode === 'direct') {
-      this.audio.currentTime = t;
+      el.currentTime = t;
     } else {
-      void this.load(t, this.playing || !this.audio.paused);
+      void this.load(t, this.playing || !el.paused);
     }
     this.updatePositionState();
   }
@@ -248,6 +276,7 @@ class Player {
   setVolume(v: number) {
     this.volume = Math.max(0, Math.min(1, v));
     this.muted = false;
+    this.remote?.setVolume(this.volume);
     if (this.audio) {
       this.audio.volume = this.volume;
       this.audio.muted = false;
@@ -261,6 +290,7 @@ class Player {
 
   toggleMute() {
     this.muted = !this.muted;
+    this.remote?.setMuted(this.muted);
     if (this.audio) this.audio.muted = this.muted;
   }
 
@@ -288,6 +318,7 @@ class Player {
     }
     this.dropPreload();
     this.save();
+    this.remote?.resync();
   }
 
   cycleRepeat() {
@@ -310,6 +341,7 @@ class Player {
     el.preload = 'auto';
     el.volume = this.volume;
     el.muted = this.muted;
+    watchOutputs(el);
     return el;
   }
 
@@ -336,7 +368,14 @@ class Player {
     el.onplaying = () => (this.buffering = false);
     el.oncanplay = () => (this.buffering = false);
     el.ontimeupdate = () => this.tick();
-    el.onended = () => void this.nextTrack(true);
+    el.onended = () => {
+      if (this.sleep?.endOfTrack) {
+        this.sleep = null;
+        this.playing = false;
+        return;
+      }
+      void this.nextTrack(true);
+    };
     el.onerror = () => {
       if (!el.getAttribute('src')) return;
       this.buffering = false;
@@ -356,6 +395,12 @@ class Player {
     if (at === 0) this.reported = false;
     this.buffering = true;
     this.setMetadata(track);
+
+    if (this.remote) {
+      this.remote.loadFrom(this.index, at, autoplay);
+      this.save();
+      return;
+    }
 
     // The preloaded next track: just switch to it.
     if (at === 0 && this.next?.id === track.id) {
@@ -381,7 +426,9 @@ class Player {
     }
     if (seq !== this.loadSeq) return;
     this.info = info;
-    const el = this.audio && this.audio.src ? this.audio : this.element();
+    // One <audio> for the whole session (iPhones only keep playing in the background, and
+    // AirPlay only stays connected, when it's always the same element).
+    const el = this.audio ?? this.element();
     if (el !== this.audio) this.attach(el);
     if (info.mode === 'direct') {
       this.offset = 0;
@@ -409,18 +456,84 @@ class Player {
 
   /** Called as the track plays. */
   private tick() {
-    if (!this.audio) return;
+    if (!this.audio || this.remote) return;
     this.position = this.offset + this.audio.currentTime;
     const remaining = this.duration - this.position;
+    // Load the next track ~20 s before the end, so it starts without a gap. Not when the sound
+    // goes elsewhere (AirPlay, Remote Playback) or on iPhones: those need the one element.
+    const sticky = IOS || outputs.airplayActive || outputs.remoteActive;
+    if (!sticky && session.prefs?.preload !== false && remaining < 20 && remaining > 0 && !this.next && this.repeat !== 'one') void this.preloadNext();
+    this.progress();
+  }
+
+  /** Bookkeeping while playing, here or on a remote device. */
+  private progress() {
     // Count the play after half the track or 4 minutes, like scrobblers do.
     if (!this.reported && this.current && this.position >= Math.min(this.duration / 2, 240)) {
       this.reported = true;
       void api.post('/plays', { trackId: this.current.id, albumId: this.current.albumId }).catch(() => {});
     }
-    // Load the next track ~20 s before the end, so it starts without a gap.
-    if (session.prefs?.preload !== false && remaining < 20 && remaining > 0 && !this.next && this.repeat !== 'one') void this.preloadNext();
+    if (this.sleep?.until && Date.now() >= this.sleep.until) {
+      this.sleep = null;
+      this.pause();
+    }
     if (Math.floor(this.position) % 10 === 0) this.updatePositionState();
     if (Math.floor(this.position) % 15 === 0) this.save();
+  }
+
+  /* ---------- sleep timer ---------- */
+
+  setSleep(minutes: number | 'track' | null) {
+    this.sleep = minutes === null ? null : minutes === 'track' ? { until: null, endOfTrack: true } : { until: Date.now() + minutes * 60_000, endOfTrack: false };
+  }
+
+  /* ---------- a remote device (Google Cast) ---------- */
+
+  attachRemote(r: RemoteTarget, resumed: boolean) {
+    const wasPlaying = this.playing;
+    this.audio?.pause();
+    this.dropPreload();
+    this.remote = r;
+    if (!resumed && this.current) r.loadFrom(this.index, this.position, wasPlaying || true);
+  }
+
+  /** The cast session ended: carry on here, paused where it was. */
+  detachRemote() {
+    this.remote = null;
+    this.playing = false;
+    this.buffering = false;
+    // Next "play" loads the track again at the position the remote reached.
+    this.audio?.removeAttribute('src');
+    this.info = null;
+  }
+
+  /** What the remote device reports. */
+  remoteState(st: { position: number; playing: boolean; buffering: boolean }) {
+    this.position = st.position;
+    this.playing = st.playing;
+    this.buffering = st.buffering;
+    this.progress();
+  }
+
+  /** The remote device moved on to this track by itself. */
+  remoteAt(trackId: string) {
+    if (this.current?.id === trackId) return;
+    const i = this.queue.findIndex((t, k) => k >= this.index && t.id === trackId);
+    if (i < 0) return;
+    if (this.sleep?.endOfTrack) {
+      this.sleep = null;
+      this.remote?.pause();
+    }
+    this.index = i;
+    this.reported = false;
+    if (this.current) this.setMetadata(this.current);
+    void this.refill();
+    this.save();
+  }
+
+  /** Which tracks come next (for the remote device's queue). */
+  upcoming(from: number, n: number) {
+    return this.queue.slice(from, from + n);
   }
 
   private preloading = false;
@@ -493,6 +606,7 @@ class Player {
     set('seekto', (d) => d.seekTime !== undefined && this.seek(d.seekTime));
     set('seekbackward', (d) => this.skipBy(-(d.seekOffset ?? 10)));
     set('seekforward', (d) => this.skipBy(d.seekOffset ?? 10));
+    set('stop', () => this.pause());
   }
 
   /* ---------- remembering the queue ---------- */
@@ -542,6 +656,10 @@ class Player {
     this.unshuffled = pick.unshuffled ?? null;
     this.radio = pick.radio ?? null;
     if (this.current) this.setMetadata(this.current);
+  }
+
+  get audioElement() {
+    return this.audio;
   }
 
   /** Logging out: stop and forget this browser's copy. */

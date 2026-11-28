@@ -74,7 +74,7 @@ export interface Site {
     format: 'mp3' | 'aac' | 'opus';
     allowDownload: boolean;
   };
-  features: { search: boolean; recentlyPlayed: boolean; turntable: boolean; lyrics: boolean; browseSongs: boolean; genres: boolean; mixes: boolean };
+  features: { search: boolean; recentlyPlayed: boolean; turntable: boolean; lyrics: boolean; browseSongs: boolean; genres: boolean; mixes: boolean; cast: boolean };
   lyrics: { lrclib: boolean };
   access: { usersCanInvite: boolean };
   configured: boolean;

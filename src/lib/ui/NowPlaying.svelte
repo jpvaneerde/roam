@@ -10,6 +10,43 @@
   import Volume from './Volume.svelte';
   import Icon from './Icon.svelte';
   import LyricsPanel from './LyricsPanel.svelte';
+  import CastButton from './CastButton.svelte';
+  import { cast } from '../cast.svelte';
+  import { outputs, IOS } from '../outputs.svelte';
+  import { swipe } from '../gestures';
+
+  let drop = $state(0); // swipe-down distance
+  let slide = $state(0); // swipe-sideways distance on the record
+  let sleepOpen = $state(false);
+  let now = $state(Date.now());
+  $effect(() => {
+    const t = setInterval(() => (now = Date.now()), 15_000);
+    return () => clearInterval(t);
+  });
+  const sleepLeft = $derived(player.sleep?.until ? Math.max(1, Math.round((player.sleep.until - now) / 60_000)) : null);
+  function setSleep(v: number | 'track' | null) {
+    player.setSleep(v);
+    sleepOpen = false;
+  }
+
+  // Dragging a queue row by its grip (works with fingers too).
+  let drag = $state<{ from: number; to: number; dy: number; h: number; y0: number } | null>(null);
+  function grip(e: PointerEvent, i: number) {
+    const row = (e.currentTarget as HTMLElement).closest('li')!;
+    (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+    drag = { from: i, to: i, dy: 0, h: row.offsetHeight, y0: e.clientY };
+    e.preventDefault();
+  }
+  function gripMove(e: PointerEvent) {
+    if (!drag) return;
+    const dy = e.clientY - drag.y0;
+    drag.dy = dy;
+    drag.to = Math.max(0, Math.min(player.queue.length - 1, drag.from + Math.round(dy / drag.h)));
+  }
+  function gripEnd() {
+    if (drag && drag.to !== drag.from) player.move(drag.from, drag.to);
+    drag = null;
+  }
 
   const t = $derived(player.current);
   const turntable = $derived(session.site?.features.turntable !== false && session.prefs?.nowPlaying !== 'cover');
@@ -33,20 +70,30 @@
     router.go(path);
   }
 
-  let dragFrom = $state<number | null>(null);
 </script>
 
 <svelte:window onkeydown={(e) => e.key === 'Escape' && (player.expanded = false)} />
 
 {#if t}
-  <div class="np" role="dialog" aria-modal="true" aria-label="Now playing">
+  <div
+    class="np"
+    role="dialog"
+    aria-modal="true"
+    aria-label="Now playing"
+    style:transform={drop > 0 ? `translateY(${drop}px)` : undefined}
+    style:transition={drop ? 'none' : undefined}>
     {#if backdrop && t.thumb}
       <div class="backdrop" style:background-image="url(&quot;{art(t.thumb, 300)}&quot;)" aria-hidden="true"></div>
     {/if}
-    <header>
+    <header
+      use:swipe={{ down: () => (player.expanded = false), move: (_dx, dy) => (drop = Math.max(0, dy)), end: () => (drop = 0) }}>
       <button class="btn ghost" onclick={() => (player.expanded = false)} aria-label="Close"><Icon name="down" size="1.4em" /></button>
       <span class="muted hdr-label">{side === 'queue' ? 'Queue' : side === 'lyrics' ? 'Lyrics' : player.radio ? player.radio.label : 'Now playing'}</span>
       <span class="side-btns">
+        <button class="btn ghost queue-toggle" class:on={!!player.sleep} onclick={() => (sleepOpen = !sleepOpen)} aria-label="Sleep timer" title={player.sleep ? (player.sleep.endOfTrack ? 'Stops after this song' : `Stops in ${sleepLeft} min`) : 'Sleep timer'}>
+          <Icon name="moon" size="1.2em" />{#if sleepLeft}<span class="sleep-left">{sleepLeft}′</span>{/if}
+        </button>
+        <CastButton size="1.3em" />
         {#if lyricsOn}
           <button class="btn ghost queue-toggle" class:on={side === 'lyrics'} onclick={() => toggleSide('lyrics')} aria-pressed={side === 'lyrics'} aria-label="Lyrics" title="Lyrics"><Icon name="mic" size="1.3em" /></button>
         {/if}
@@ -54,9 +101,34 @@
       </span>
     </header>
 
+    {#if sleepOpen}
+      <button class="scrim" aria-label="Close" onclick={() => (sleepOpen = false)}></button>
+      <div class="sleep card" role="menu" aria-label="Sleep timer">
+        <div class="sheet-title">Stop playing…</div>
+        {#each [15, 30, 45, 60, 90] as m (m)}<button role="menuitem" onclick={() => setSleep(m)}>In {m} minutes</button>{/each}
+        <button role="menuitem" onclick={() => setSleep('track')}>After this song</button>
+        {#if player.sleep}<button role="menuitem" class="off" onclick={() => setSleep(null)}>Turn the timer off</button>{/if}
+      </div>
+    {/if}
+
     <div class="body" class:queue-open={!!side}>
       <section class="stage">
-        <div class="visual">
+        <div
+          class="visual"
+          style:transform={slide ? `translateX(${slide * 0.5}px) rotate(${slide * 0.02}deg)` : undefined}
+          use:swipe={{
+            left: () => player.nextTrack(),
+            right: () => player.prevTrack(),
+            down: () => (player.expanded = false),
+            move: (dx, dy) => {
+              slide = dx;
+              drop = Math.max(0, dy);
+            },
+            end: () => {
+              slide = 0;
+              drop = 0;
+            },
+          }}>
           {#if turntable}
             <Record spinning={player.playing} cover={art(t.thumb, 300)} size="min(420px, 62vw, 46vh)" />
           {:else}
@@ -77,8 +149,8 @@
           <Seek />
           <Controls big />
           <div class="under">
-            <span class="badge muted">{infoText}</span>
-            <Volume />
+            <span class="badge muted">{cast.active ? `Playing on ${cast.device}` : outputs.airplayActive ? 'Playing over AirPlay' : infoText}</span>
+            {#if !IOS || cast.active}<Volume />{/if}
           </div>
           {#if player.error}<p class="notice error">{player.error}</p>{/if}
         </div>
@@ -100,14 +172,9 @@
             <li
               class:on={i === player.index}
               class:played={i < player.index}
-              draggable="true"
-              ondragstart={() => (dragFrom = i)}
-              ondragover={(e) => e.preventDefault()}
-              ondrop={() => {
-                if (dragFrom !== null) player.move(dragFrom, i);
-                dragFrom = null;
-              }}>
-              <span class="grip muted" aria-hidden="true"><Icon name="grip" /></span>
+              class:dragging={drag?.from === i}
+              style:transform={drag?.from === i ? `translateY(${drag.dy}px)` : drag && i !== drag.from && ((i > drag.from && i <= drag.to) || (i < drag.from && i >= drag.to)) ? `translateY(${i > drag.from ? -drag.h : drag.h}px)` : undefined}>
+              <span class="grip muted" role="button" tabindex="-1" aria-label="Drag to move" onpointerdown={(e) => grip(e, i)} onpointermove={gripMove} onpointerup={gripEnd} onpointercancel={gripEnd}><Icon name="grip" /></span>
               <button class="qhit" onclick={() => player.jump(i)}>
                 <span class="qt">{q.title}</span>
                 <span class="qa muted">{q.artist}</span>
@@ -308,6 +375,81 @@
   }
   .grip {
     cursor: grab;
+    touch-action: none;
+    padding: 0.6rem 0.3rem;
+  }
+  li {
+    transition: transform 0.15s;
+  }
+  li.dragging {
+    transition: none;
+    position: relative;
+    z-index: 2;
+    background: var(--bg-2);
+    box-shadow: var(--shadow);
+  }
+  .sleep-left {
+    font-size: 0.75rem;
+    font-weight: 800;
+    margin-left: 0.15rem;
+  }
+  .scrim {
+    position: fixed;
+    inset: 0;
+    z-index: 70;
+    background: rgba(0, 0, 0, 0.45);
+  }
+  .sleep {
+    position: absolute;
+    right: 1rem;
+    top: calc(3.5rem + env(safe-area-inset-top));
+    z-index: 71;
+    min-width: 230px;
+    padding: 0.4rem;
+    display: flex;
+    flex-direction: column;
+    background: var(--bg-2);
+  }
+  .sleep button {
+    text-align: left;
+    padding: 0.7em 0.85em;
+    border-radius: 8px;
+    font-weight: 600;
+  }
+  .sleep button:hover {
+    background: var(--card-hover);
+  }
+  .sleep .off {
+    color: var(--danger);
+  }
+  .sheet-title {
+    font-weight: 800;
+    padding: 0.4rem 0.85rem;
+  }
+  .visual {
+    touch-action: pan-y;
+    transition: transform 0.2s;
+  }
+  header {
+    touch-action: none;
+  }
+  @media (max-width: 760px) {
+    .sleep {
+      left: 0;
+      right: 0;
+      top: auto;
+      bottom: 0;
+      position: fixed;
+      border-radius: 18px 18px 0 0;
+      padding-bottom: calc(0.75rem + env(safe-area-inset-bottom));
+    }
+    .sleep button {
+      padding: 0.95em 0.9em;
+      font-size: 1rem;
+    }
+    .transport :global(.controls.big) {
+      font-size: 1.5rem;
+    }
   }
   .qhit {
     flex: 1;

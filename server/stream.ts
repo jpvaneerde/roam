@@ -33,6 +33,11 @@ const CONTENT_TYPES: Record<string, string> = {
   wav: 'audio/wav',
 };
 
+export function contentType(file: Pick<TrackFile, 'container' | 'codec'>, p: Plan): string {
+  if (p.mode === 'transcode') return FORMAT[p.format].type;
+  return CONTENT_TYPES[(file.container ?? file.codec ?? '').toLowerCase()] ?? 'audio/mpeg';
+}
+
 /** Pass the original file through, honouring Range so the browser can seek. */
 export async function direct(file: TrackFile, req: Request, download?: string): Promise<Response> {
   const headers: Record<string, string> = { ...file.headers };
@@ -48,6 +53,7 @@ export async function direct(file: TrackFile, req: Request, download?: string): 
   const upstreamType = upstream.headers.get('content-type') ?? '';
   out.set('Content-Type', upstreamType && !upstreamType.includes('octet-stream') ? upstreamType : (CONTENT_TYPES[(file.container ?? '').toLowerCase()] ?? 'application/octet-stream'));
   out.set('Accept-Ranges', 'bytes');
+  out.set('Access-Control-Allow-Origin', '*');
   out.set('Cache-Control', 'private, max-age=3600');
   if (download) out.set('Content-Disposition', `attachment; filename*=UTF-8''${encodeURIComponent(download)}`);
   return new Response(upstream.body, { status: upstream.status, headers: out });
@@ -131,6 +137,7 @@ export function transcode(file: TrackFile, p: Extract<Plan, { mode: 'transcode' 
       'Cache-Control': 'no-store',
       // Seeking is done by asking again with ?t=, not with ranges.
       'Accept-Ranges': 'none',
+      'Access-Control-Allow-Origin': '*',
       'X-Roam-Bitrate': String(p.bitrate),
     },
   });
