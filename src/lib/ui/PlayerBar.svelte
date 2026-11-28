@@ -7,6 +7,7 @@
   import Icon from './Icon.svelte';
   import { session } from '../session.svelte';
   import { cast } from '../cast.svelte';
+  import { jplayers } from '../jplayer.svelte';
   import CastButton from './CastButton.svelte';
   import { swipe } from '../gestures';
 
@@ -34,7 +35,7 @@
       </button>
       <button class="text" onclick={() => (player.expanded = true)}>
         <span class="title">{t.title}</span>
-        <span class="artist muted">{#if cast.active}<span class="on-air"><Icon name="cast" size="0.95em" /> {cast.device}</span> · {/if}{#if player.radio}<span class="on-air"><Icon name="radio" size="0.95em" /> {player.radio.label}</span> · {/if}{t.artist}</span>
+        <span class="artist muted">{#if jplayers.active}<span class="on-air"><Icon name="speaker" size="0.95em" /> {jplayers.active.name}</span>{' · '}{:else if cast.active}<span class="on-air"><Icon name="cast" size="0.95em" /> {cast.device}</span>{' · '}{/if}{#if player.radio}<span class="on-air"><Icon name="radio" size="0.95em" /> {player.radio.label}</span>{' · '}{/if}{t.artist}</span>
       </button>
       {#if player.error}<span class="err" title={player.error}>!</span>{/if}
     </div>

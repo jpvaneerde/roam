@@ -36,6 +36,13 @@ like JPlay), their own look and their own queue that follows them between device
 - **Radio**: an endless mix from an artist, album, song, genre, mood or any mix. Starts with ~15 songs and adds
   20 more whenever about 6 are left, leaving out what it already played. "Similar" comes from Plex's similar
   artists (when they're in your library) and artists sharing a style or genre.
+- **JPlayers** ([jpvaneerde/jplayer](https://github.com/jpvaneerde/jplayer), the Raspberry Pi players in the
+  house): **Play on** lists them (from the JPlayer hub, with what each one plays now). Roam hands the player the
+  queue as Plex track keys — mixes and radio too, topped up as it plays — and becomes its remote: play/pause, seek,
+  skip (it jumps within the player's queue), volume, from anywhere, also outside the house (Roam's server talks to
+  the players on the home network). When someone switches the player to radio, CD or Spotify, Roam lets go and says
+  so. Admin → Music server → JPlayers: the hub's address and who may use them (admins or everyone). Needs jplayer
+  with `POST /api/v1/plex/play-keys` and `/plex/queue/append` (28 Nov 2026).
 - **Casting**: Google Cast (Chromecast, Google/Nest speakers, TVs with Cast) from Chrome on Android and computers,
   AirPlay from Safari on iPhone/iPad/Mac, and the browser's own Remote Playback elsewhere. With Google Cast the
   device plays a queue of signed song links by itself (your phone can sleep) and Roam keeps it topped up, radio
@@ -84,6 +91,7 @@ npm install
 npm run dev:mock-plex                 # fake Plex on :32400, token "mock-token" (needs ffmpeg)
 npm run dev:server                    # API on :8787 (ADMIN_EMAIL defaults to admin@example.com)
 npm run dev                           # app on http://127.0.0.1:5173
+npm run dev:mock-jplayer              # optional: a fake JPlayer hub (:8090) with two players
 ```
 
 Register with the admin email, then on **Admin → Music server** enter `http://127.0.0.1:32400` and `mock-token`

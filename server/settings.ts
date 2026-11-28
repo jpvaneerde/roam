@@ -49,6 +49,13 @@ export const DEFAULTS = {
     /** Anyone may invite others (otherwise only admins). */
     usersCanInvite: true,
   },
+  /** Your JPlayer speakers (github.com/jpvaneerde/jplayer): Roam finds them through the hub. */
+  jplayer: {
+    /** The JPlayer hub, e.g. https://home.jplay.cloud or http://192.168.1.x:8090 ('' = off). */
+    hubUrl: '',
+    /** Who may play on them: only admins, or everyone with an account. */
+    who: 'admins' as 'admins' | 'everyone',
+  },
   /** Single sign-on. Environment variables (OIDC_GOOGLE_…, OIDC_MICROSOFT_…) win over these. */
   oidc: {
     google: { enabled: false, clientId: '', clientSecret: '' },
@@ -113,6 +120,9 @@ function validate(s: Settings): Settings {
   s.plex.url = s.plex.url.trim().replace(/\/+$/, '');
   if (s.plex.url && !/^https?:\/\/[^\s/]+/i.test(s.plex.url)) throw new Error('The Plex address must start with http:// or https://');
   s.plex.token = s.plex.token.trim();
+  s.jplayer.hubUrl = s.jplayer.hubUrl.trim().replace(/\/+$/, '');
+  if (s.jplayer.hubUrl && !/^https?:\/\/[^\s/]+/i.test(s.jplayer.hubUrl)) throw new Error('The hub address must start with http:// or https://');
+  if (!['admins', 'everyone'].includes(s.jplayer.who)) s.jplayer.who = 'admins';
   for (const p of [s.oidc.google, s.oidc.microsoft]) {
     p.clientId = p.clientId.trim();
     p.clientSecret = p.clientSecret.trim();
@@ -206,6 +216,7 @@ export function publicView(s = settings()) {
     features: s.features,
     access: s.access,
     lyrics: { lrclib: s.lyrics.lrclib },
+    jplayer: { on: !!s.jplayer.hubUrl, who: s.jplayer.who },
     configured: !!(s.plex.url && s.plex.token),
   };
 }

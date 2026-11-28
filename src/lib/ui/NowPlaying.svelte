@@ -12,6 +12,7 @@
   import LyricsPanel from './LyricsPanel.svelte';
   import CastButton from './CastButton.svelte';
   import { cast } from '../cast.svelte';
+  import { jplayers } from '../jplayer.svelte';
   import { outputs, IOS } from '../outputs.svelte';
   import { swipe } from '../gestures';
 
@@ -149,8 +150,8 @@
           <Seek />
           <Controls big />
           <div class="under">
-            <span class="badge muted">{cast.active ? `Playing on ${cast.device}` : outputs.airplayActive ? 'Playing over AirPlay' : infoText}</span>
-            {#if !IOS || cast.active}<Volume />{/if}
+            <span class="badge muted">{jplayers.active ? `Playing on ${jplayers.active.name}` : cast.active ? `Playing on ${cast.device}` : outputs.airplayActive ? 'Playing over AirPlay' : infoText}</span>
+            {#if !IOS || cast.active || jplayers.active}<Volume />{/if}
           </div>
           {#if player.error}<p class="notice error">{player.error}</p>{/if}
         </div>

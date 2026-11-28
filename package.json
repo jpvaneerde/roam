@@ -9,7 +9,8 @@
     "dev:mock-plex": "node --experimental-strip-types --disable-warning=ExperimentalWarning scripts/mock-plex.ts",
     "build": "vite build",
     "start": "node --experimental-strip-types --disable-warning=ExperimentalWarning server/index.ts",
-    "check": "svelte-check --tsconfig ./tsconfig.app.json && tsc -p tsconfig.node.json && tsc -p tsconfig.server.json"
+    "check": "svelte-check --tsconfig ./tsconfig.app.json && tsc -p tsconfig.node.json && tsc -p tsconfig.server.json",
+    "dev:mock-jplayer": "node --experimental-strip-types --disable-warning=ExperimentalWarning scripts/mock-jplayer.ts"
   },
   "devDependencies": {
     "@sveltejs/vite-plugin-svelte": "^5.0.3",

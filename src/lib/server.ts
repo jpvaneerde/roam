@@ -76,6 +76,7 @@ export interface Site {
   };
   features: { search: boolean; recentlyPlayed: boolean; turntable: boolean; lyrics: boolean; browseSongs: boolean; genres: boolean; mixes: boolean; cast: boolean };
   lyrics: { lrclib: boolean };
+  jplayer?: { on: boolean; who: 'admins' | 'everyone' };
   access: { usersCanInvite: boolean };
   configured: boolean;
 }

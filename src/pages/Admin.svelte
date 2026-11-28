@@ -11,6 +11,7 @@
     plex: { url: string; token: string; libraries: string[]; scrobble: boolean; clientId: string; hasToken: boolean; tokenFromEnv: boolean; urlFromEnv: boolean };
     streaming: { allowOriginal: boolean; defaultQuality: Quality; format: 'mp3' | 'aac' | 'opus'; bitrates: { low: number; medium: number; high: number }; allowDownload: boolean };
     access: { usersCanInvite: boolean };
+    jplayer: { hubUrl: string; who: 'admins' | 'everyone' };
     oidc: {
       google: { enabled: boolean; clientId: string; clientSecret: string; hasSecret: boolean; fromEnv: boolean };
       microsoft: { enabled: boolean; clientId: string; clientSecret: string; tenant: string; hasSecret: boolean; fromEnv: boolean };
@@ -52,6 +53,13 @@
   let pickServer = $state(0);
   let pickUrl = $state('');
   let users = $state<UserRow[]>([]);
+  let jpTest = $state<{ ok: boolean; error?: string; players?: { name: string; room: string; online: boolean }[] } | null>(null);
+
+  async function testHub() {
+    if (!s) return;
+    jpTest = null;
+    jpTest = await api.post('/admin/jplayer/test', { hubUrl: s.jplayer.hubUrl });
+  }
   let oidcInfo = $state<{ redirect: { google: string; microsoft: string }; origin: string } | null>(null);
   let secrets = $state({ google: '', microsoft: '' });
   let oidcTest = $state<Record<string, { ok: boolean; issuer?: string; error?: string } | null>>({ google: null, microsoft: null });
@@ -307,6 +315,41 @@
     {/if}
     <label class="check"><input type="checkbox" bind:checked={s.plex.scrobble} /><span>Tell Plex what was played<small class="muted">Keeps play counts and “recently played” in Plex and Plexamp right.</small></span></label>
     <div><button class="btn primary" onclick={() => save(['plex'])} disabled={busy}>Save</button></div>
+  </section>
+
+  <section class="card pad">
+    <h2>JPlayers</h2>
+    <p class="muted">
+      Your Raspberry Pi players play from the same Plex library. With the hub's address here, they show up under “Play on” in the player:
+      Roam hands them the queue (mixes and radio too) and works as their remote, also from outside the house.
+      Needs jplayer with <code>/plex/play-keys</code> (November 28, 2026 or newer).
+    </p>
+    <label class="field">
+      <span>JPlayer hub address (empty = off)</span>
+      <input bind:value={s.jplayer.hubUrl} placeholder="https://home.jplay.cloud or http://192.168.1.x:8090" />
+      <small class="muted">Roam's server must reach it and the players (port 8080) on the home network.</small>
+    </label>
+    <label class="field">
+      <span>Who may play on them</span>
+      <select bind:value={s.jplayer.who}>
+        <option value="admins">Admins only</option>
+        <option value="everyone">Everyone with an account</option>
+      </select>
+    </label>
+    <div class="row-gap">
+      <button class="btn" onclick={testHub} disabled={!s.jplayer.hubUrl}>Find players</button>
+      <button class="btn primary" onclick={() => save(['jplayer'])} disabled={busy}>Save</button>
+    </div>
+    {#if jpTest}
+      {#if jpTest.ok}
+        <p class="notice ok">
+          {#if jpTest.players?.length}Found {jpTest.players.map((p) => `${p.name}${p.room && p.room !== p.name ? ` (${p.room})` : ''}${p.online ? '' : ' – offline'}`).join(', ')}.
+          {:else}The hub answered, but knows no players.{/if}
+        </p>
+      {:else}
+        <p class="notice error">{jpTest.error}</p>
+      {/if}
+    {/if}
   </section>
 {:else if tab === 'look'}
   <section class="card pad">

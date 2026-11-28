@@ -4,6 +4,7 @@ import { canInvite, endAllSessions, newInviteCode, normalizeInviteCode, requireA
 import { all, get, now, run } from '../db.ts';
 import { INVITE_DAYS, PUBLIC_URL, googleProvider, microsoftProvider } from '../config.ts';
 import { checkDiscovery, redirectUri } from '../oidc.ts';
+import { listPlayers } from '../jplayers.ts';
 import { adminView, settings, updateSettings } from '../settings.ts';
 import { checkPin, createPin, listServers, PlexSource } from '../sources/plex.ts';
 import { forgetLibraries } from './library.ts';
@@ -84,6 +85,21 @@ admin.post('/plex/pin/:id/use', async (c) => {
   pins.delete(Number(c.req.param('id')));
   forgetLibraries();
   return c.json({ settings: adminView(next) });
+});
+
+/* ---------- JPlayers ---------- */
+
+/** Ask a hub (the form's address, or the saved one) which players it knows. */
+admin.post('/jplayer/test', async (c) => {
+  const b = await c.req.json<{ hubUrl?: string }>();
+  const hub = (b.hubUrl || settings().jplayer.hubUrl).trim().replace(/\/+$/, '');
+  if (!hub) throw bad('Enter the hub address first.');
+  try {
+    const players = await listPlayers(true, hub);
+    return c.json({ ok: true, players: players.map((p) => ({ name: p.name, room: p.room, online: p.online })) });
+  } catch (e) {
+    return c.json({ ok: false, error: (e as Error).message });
+  }
 });
 
 /* ---------- single sign-on ---------- */

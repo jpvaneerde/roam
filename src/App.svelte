@@ -5,6 +5,7 @@
   import { player } from './lib/player.svelte';
   import { libraries } from './lib/library.svelte';
   import { cast } from './lib/cast.svelte';
+  import { jplayers } from './lib/jplayer.svelte';
   import Shell from './lib/ui/Shell.svelte';
   import Login from './pages/Login.svelte';
   import Register from './pages/Register.svelte';
@@ -54,7 +55,9 @@
     untrack(() => {
       if (id && configured) {
         void libraries.load();
-        void player.restore();
+        void player.restore().then(() => {
+          if (session.site?.jplayer?.on) void jplayers.resume();
+        });
         if (session.site?.features.cast !== false) cast.init();
       }
     });
