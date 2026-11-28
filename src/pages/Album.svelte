@@ -3,7 +3,8 @@
   import { api, time, type Album, type Track } from '../lib/server';
   import { router } from '../lib/router.svelte';
   import { player } from '../lib/player.svelte';
-  import { albumNext, albumToQueue } from '../lib/actions';
+  import { albumNext, albumRadio, albumToQueue } from '../lib/actions';
+  import { session } from '../lib/session.svelte';
   import Cover from '../lib/ui/Cover.svelte';
   import TrackList from '../lib/ui/TrackList.svelte';
   import Icon from '../lib/ui/Icon.svelte';
@@ -58,6 +59,7 @@
           items={[
             { label: 'Play next', icon: 'playnext', run: () => albumNext(album!) },
             { label: 'Add to queue', icon: 'queue', run: () => albumToQueue(album!) },
+            { label: 'Album radio', icon: 'radio', hidden: session.site?.features.mixes === false, run: () => albumRadio(album!) },
           ]} />
       </div>
     </div>

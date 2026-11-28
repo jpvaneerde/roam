@@ -1,6 +1,6 @@
 // Common "play this" actions used by cards, lists and menus.
 
-import { api, qs, type Album, type Artist, type Track } from './server';
+import { api, qs, DEFAULT_RULES, type Album, type Artist, type Mix, type MixRules, type Track } from './server';
 import { player } from './player.svelte';
 import { libraries } from './library.svelte';
 import { toast } from './toast.svelte';
@@ -42,4 +42,37 @@ export const shuffleLibrary = () =>
   guard(async () => {
     const { tracks } = await api.get<{ tracks: Track[] }>(`/random${qs({ lib: libraries.current, size: 100 })}`);
     await player.playList(tracks);
+  });
+
+/* ---------- radio ---------- */
+
+const radio = (label: string, rules: Partial<MixRules>) =>
+  guard(async () => {
+    toast.show(`Starting ${label}…`);
+    await player.startRadio({ label, rules: { ...DEFAULT_RULES, perArtist: 0, ...rules } });
+  });
+
+export const artistRadio = (a: { id: string; name: string }) => radio(`${a.name} radio`, { start: 'artists', artists: [{ id: a.id, name: a.name }] });
+export const albumRadio = (a: Album) => radio(`${a.title} radio`, { start: 'album', albumId: a.id });
+export const trackRadio = (t: Track) => radio(`${t.title} radio`, { start: 'track', trackId: t.id });
+export const genreRadio = (g: string) => radio(`${g} radio`, { start: 'genres', genres: [g] });
+export const moodRadio = (m: string) => radio(`${m} radio`, { start: 'moods', moods: [m] });
+export const mixRadio = (m: Pick<Mix, 'name' | 'rules'>) => radio(`${m.name} radio`, { ...m.rules, perArtist: m.rules.perArtist || 0 });
+
+/* ---------- mixes ---------- */
+
+/** Play a saved mix: picked fresh each time. */
+export const playMix = (id: string) =>
+  guard(async () => {
+    const r = await api.post<{ tracks: Track[] }>(`/mixes/${encodeURIComponent(id)}/generate`, { lib: libraries.current });
+    if (!r.tracks.length) throw new Error('Nothing matches this mix right now.');
+    await player.playList(r.tracks);
+  });
+
+/** Play a mix made from rules, without saving it. */
+export const playRules = (rules: MixRules) =>
+  guard(async () => {
+    const r = await api.post<{ tracks: Track[] }>('/mixes/generate', { rules, lib: libraries.current });
+    if (!r.tracks.length) throw new Error('Nothing matches these choices.');
+    await player.playList(r.tracks);
   });

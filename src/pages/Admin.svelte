@@ -11,7 +11,7 @@
     plex: { url: string; token: string; libraries: string[]; scrobble: boolean; clientId: string; hasToken: boolean; tokenFromEnv: boolean; urlFromEnv: boolean };
     streaming: { allowOriginal: boolean; defaultQuality: Quality; format: 'mp3' | 'aac' | 'opus'; bitrates: { low: number; medium: number; high: number }; allowDownload: boolean };
     access: { usersCanInvite: boolean };
-    features: { search: boolean; recentlyPlayed: boolean; turntable: boolean; lyrics: boolean; browseSongs: boolean; genres: boolean };
+    features: { search: boolean; recentlyPlayed: boolean; turntable: boolean; lyrics: boolean; browseSongs: boolean; genres: boolean; mixes: boolean };
     lyrics: { lrclib: boolean };
   }
   interface UserRow {
@@ -321,6 +321,7 @@
     <label class="check"><input type="checkbox" bind:checked={s.features.turntable} /><span>Turntable on the now-playing screen<small class="muted">People can still choose the big cover instead.</small></span></label>
     <label class="check"><input type="checkbox" bind:checked={s.features.browseSongs} /><span>Songs page<small class="muted">Browse and filter every song in the library.</small></span></label>
     <label class="check"><input type="checkbox" bind:checked={s.features.genres} /><span>Genres page and genre shortcuts on Home</span></label>
+    <label class="check"><input type="checkbox" bind:checked={s.features.mixes} /><span>Mixes and radio<small class="muted">Playlists made from a few choices, and endless radios from an artist, album, song, genre or mood.</small></span></label>
     <label class="check"><input type="checkbox" bind:checked={s.access.usersCanInvite} /><span>Everyone may invite people<small class="muted">Otherwise only admins can.</small></span></label>
 
     <h3>Lyrics</h3>

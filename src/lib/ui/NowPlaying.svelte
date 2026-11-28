@@ -45,7 +45,7 @@
     {/if}
     <header>
       <button class="btn ghost" onclick={() => (player.expanded = false)} aria-label="Close"><Icon name="down" size="1.4em" /></button>
-      <span class="muted small">{side === 'queue' ? 'Queue' : side === 'lyrics' ? 'Lyrics' : 'Now playing'}</span>
+      <span class="muted hdr-label">{side === 'queue' ? 'Queue' : side === 'lyrics' ? 'Lyrics' : player.radio ? player.radio.label : 'Now playing'}</span>
       <span class="side-btns">
         {#if lyricsOn}
           <button class="btn ghost queue-toggle" class:on={side === 'lyrics'} onclick={() => toggleSide('lyrics')} aria-pressed={side === 'lyrics'} aria-label="Lyrics" title="Lyrics"><Icon name="mic" size="1.3em" /></button>
@@ -92,6 +92,9 @@
           <h2>Up next</h2>
           <button class="btn small ghost" onclick={() => player.clear()}>Clear</button>
         </div>
+        {#if player.radio}
+          <p class="radio-note"><Icon name="radio" /> <span><strong>{player.radio.label}</strong> keeps adding songs as you listen.</span> <button class="btn small" onclick={() => player.stopRadio()}>Stop radio</button></p>
+        {/if}
         <ol>
           {#each player.queue as q, i (q.id + ':' + i)}
             <li
@@ -159,11 +162,14 @@
     justify-content: space-between;
     padding: calc(0.75rem + env(safe-area-inset-top)) 1rem 0.5rem;
   }
-  .small {
+  .hdr-label {
     font-size: 0.85rem;
     font-weight: 700;
     text-transform: uppercase;
     letter-spacing: 0.08em;
+  }
+  .small {
+    font-size: 0.85rem;
   }
   .queue-toggle.on {
     color: var(--accent-2);
@@ -260,6 +266,19 @@
   }
   h2 {
     font-size: 1.2rem;
+  }
+  .radio-note {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    margin: 0 0.5rem 0.75rem;
+    padding: 0.6rem 0.75rem;
+    border-radius: 10px;
+    font-size: 0.85rem;
+    background: color-mix(in srgb, var(--accent) 14%, transparent);
+  }
+  .radio-note span {
+    flex: 1;
   }
   ol {
     list-style: none;

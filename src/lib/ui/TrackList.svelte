@@ -7,6 +7,7 @@
   import Icon from './Icon.svelte';
   import More from './More.svelte';
   import Cover from './Cover.svelte';
+  import { trackRadio } from '../actions';
 
   /** album: numbers + discs, no covers. mixed: covers + album names (search, artist top). */
   let { tracks, mode = 'album' }: { tracks: Track[]; mode?: 'album' | 'mixed' } = $props();
@@ -36,6 +37,7 @@
         <span class="main">
           <span class="title">{t.title}</span>
           {#if mode === 'mixed' || t.artist !== tracks[0]?.artist}<span class="artist muted">{t.artist}{mode === 'mixed' && t.album ? ` · ${t.album}` : ''}</span>{/if}
+          {#if t.why}<span class="why">{t.why}{t.plays === 0 ? ' · new to you' : ''}</span>{/if}
         </span>
         <span class="dur muted tabular">{time(t.duration)}</span>
       </button>
@@ -44,6 +46,7 @@
         items={[
           { label: 'Play next', icon: 'playnext', run: () => { player.playNext([t]); toast.show(`“${t.title}” plays next`); } },
           { label: 'Add to queue', icon: 'queue', run: () => { player.enqueue([t]); toast.show(`Added “${t.title}” to the queue`); } },
+          { label: 'Start radio', icon: 'radio', hidden: session.site?.features.mixes === false, run: () => trackRadio(t) },
           { label: 'Go to album', icon: 'album', hidden: !t.albumId || mode === 'album', run: () => router.go(`/album/${t.albumId}`) },
           { label: 'Go to artist', icon: 'artist', hidden: !t.artistId, run: () => router.go(`/artist/${t.artistId}`) },
           { label: 'Download', icon: 'download', hidden: !allowDownload, run: () => (location.href = `/api/download/${encodeURIComponent(t.id)}`) },
@@ -121,6 +124,14 @@
   }
   .artist {
     font-size: 0.85rem;
+  }
+  .why {
+    font-size: 0.75rem;
+    font-weight: 700;
+    color: var(--accent-2);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
   .dur {
     font-size: 0.875rem;

@@ -1,7 +1,8 @@
 <script lang="ts">
   import { untrack } from 'svelte';
   import { api, art, type Album, type Artist } from '../lib/server';
-  import { playArtist } from '../lib/actions';
+  import { artistRadio, playArtist } from '../lib/actions';
+  import { session } from '../lib/session.svelte';
   import { router } from '../lib/router.svelte';
   import AlbumGrid from '../lib/ui/AlbumGrid.svelte';
   import Cover from '../lib/ui/Cover.svelte';
@@ -45,6 +46,9 @@
       <div class="row-gap">
         <button class="btn primary big" onclick={() => playArtist(artist!.id, false)}><Icon name="play" /> Play</button>
         <button class="btn big" onclick={() => playArtist(artist!.id, true)}><Icon name="shuffle" /> Shuffle</button>
+        {#if session.site?.features.mixes !== false}
+          <button class="btn big" onclick={() => artistRadio(artist!)} title="Endless: {artist.name} and similar artists"><Icon name="radio" /> Radio</button>
+        {/if}
       </div>
     </div>
   </section>

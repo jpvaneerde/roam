@@ -136,6 +136,8 @@ export class PlexSource implements MusicSource {
       thumb: m.thumb ?? null,
       summary: m.summary || undefined,
       genres: (m.Genre as Meta[] | undefined)?.map((g) => g.tag),
+      styles: (m.Style as Meta[] | undefined)?.map((g) => g.tag),
+      similar: (m.Similar as Meta[] | undefined)?.map((g) => g.tag),
     };
   }
 
@@ -172,6 +174,9 @@ export class PlexSource implements MusicSource {
       codec: media?.audioCodec ?? null,
       bitrate: media?.bitrate ?? null,
       container: media?.container ?? null,
+      year: m.parentYear ?? m.year ?? null,
+      plays: m.viewCount ?? 0,
+      rating: typeof m.userRating === 'number' ? m.userRating / 2 : null,
     };
   }
 
@@ -317,6 +322,31 @@ export class PlexSource implements MusicSource {
 
   async randomTracks(lib: string, size: number) {
     return (await this.tracks(lib, { start: 0, size, sort: 'random' })).items;
+  }
+
+  async artistTracks(artistId: string) {
+    const mc = await this.get(`/library/metadata/${enc(artistId)}/allLeaves`);
+    return ((mc.Metadata as Meta[] | undefined) ?? []).map((m) => this.trackOf(m));
+  }
+
+  async findArtist(lib: string, name: string) {
+    const page = await this.artists(lib, { start: 0, size: 20, sort: 'name', filters: { q: name } });
+    return page.items.find((a) => a.name.toLowerCase() === name.toLowerCase()) ?? null;
+  }
+
+  async savePlaylist(name: string, trackIds: string[]) {
+    const root = await this.get('/');
+    const machine = root.machineIdentifier;
+    if (!machine) throw new PlexError("Couldn't read the Plex server's id.");
+    const url = new URL(`${this.baseUrl}/playlists`);
+    url.search = new URLSearchParams({
+      type: 'audio',
+      title: name,
+      smart: '0',
+      uri: `server://${machine}/com.plexapp.plugins.library/library/metadata/${trackIds.join(',')}`,
+    }).toString();
+    const res = await fetch(url, { method: 'POST', headers: this.headers, signal: AbortSignal.timeout(20_000) });
+    if (!res.ok) throw new PlexError(`Plex didn't save the playlist (${res.status}).`);
   }
 
   async lyrics(trackId: string): Promise<Lyrics | null> {

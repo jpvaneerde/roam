@@ -19,7 +19,7 @@
       </button>
       <button class="text" onclick={() => (player.expanded = true)}>
         <span class="title">{t.title}</span>
-        <span class="artist muted">{t.artist}</span>
+        <span class="artist muted">{#if player.radio}<span class="on-air"><Icon name="radio" size="0.95em" /> {player.radio.label}</span> · {/if}{t.artist}</span>
       </button>
       {#if player.error}<span class="err" title={player.error}>!</span>{/if}
     </div>
@@ -115,6 +115,10 @@
   }
   .artist {
     font-size: 0.85rem;
+  }
+  .on-air {
+    color: var(--accent-2);
+    font-weight: 700;
   }
   .err {
     flex: none;

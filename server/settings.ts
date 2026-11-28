@@ -59,6 +59,8 @@ export const DEFAULTS = {
     /** The Songs and Genres pages and the filter panel. */
     browseSongs: true,
     genres: true,
+    /** Mixes (playlists made from a few choices) and radio (endless mixes). */
+    mixes: true,
   },
   lyrics: {
     /** Look lyrics up at LRCLIB (lrclib.net) when Plex has none. Sends artist, title, album and length there. */

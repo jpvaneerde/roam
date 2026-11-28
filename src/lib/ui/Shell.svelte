@@ -16,8 +16,9 @@
     { href: '/', label: 'Home', icon: 'home' },
     { href: '/albums', label: 'Albums', icon: 'album' },
     { href: '/artists', label: 'Artists', icon: 'artist' },
-    ...(session.site?.features.browseSongs !== false ? [{ href: '/songs', label: 'Songs', icon: 'song' }] : []),
+    ...(session.site?.features.browseSongs !== false ? [{ href: '/songs', label: 'Songs', icon: 'song', desktop: true }] : []),
     ...(session.site?.features.genres !== false ? [{ href: '/genres', label: 'Genres', icon: 'tag', desktop: true }] : []),
+    ...(session.site?.features.mixes !== false ? [{ href: '/mixes', label: 'Mixes', icon: 'spark' }] : []),
     ...(session.site?.features.search !== false ? [{ href: '/search', label: 'Search', icon: 'search' }] : []),
   ] as { href: string; label: string; icon: string; desktop?: boolean }[]);
 
@@ -25,6 +26,7 @@
     if (href === '/') return router.path === '/';
     if (href === '/albums') return router.path.startsWith('/album');
     if (href === '/artists') return router.path.startsWith('/artist');
+    if (href === '/mixes') return router.path.startsWith('/mix');
     return router.path.startsWith(href);
   }
 </script>

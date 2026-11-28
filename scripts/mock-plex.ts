@@ -19,7 +19,17 @@ const ARTISTS = [
   { name: 'The Night Grooves', country: 'Sweden', genre: ['Funk', 'Soul'], albums: [{ title: 'Midnight Vinyl', year: 1979, genre: ['Funk'], style: ['Disco'], mood: ['Groovy'], studio: 'Moonlight Records' }, { title: 'Second Spin', year: 1982, genre: ['Soul'], style: ['Boogie'], mood: ['Warm'], studio: 'Moonlight Records' }] },
   { name: 'Emerald Echo', country: 'Netherlands', genre: ['Rock'], albums: [{ title: 'Green Room Sessions', year: 1994, genre: ['Rock'], style: ['Indie Rock'], mood: ['Melancholy'], studio: 'Mock Records' }, { title: 'Live at the Pressing Plant', year: 1997, genre: ['Rock', 'Pop'], style: ['Alternative'], mood: ['Energetic'], studio: 'Mock Records' }] },
   { name: 'Retro Rocket', country: 'Netherlands', genre: ['Electronic'], albums: [{ title: 'Amber Skies', year: 2011, genre: ['Electronic'], style: ['Synthwave'], mood: ['Dreamy'], studio: 'Neon Press' }] },
+  { name: 'Moonlight Funk Club', country: 'Sweden', genre: ['Funk'], albums: [{ title: 'Late Night Bounce', year: 1980, genre: ['Funk'], style: ['Disco'], mood: ['Groovy'], studio: 'Moonlight Records' }] },
+  { name: 'Velvet Static', country: 'Netherlands', genre: ['Rock'], albums: [{ title: 'Feedback Garden', year: 1995, genre: ['Rock'], style: ['Indie Rock'], mood: ['Energetic'], studio: 'Mock Records' }] },
 ];
+// Similar artists, like Plex's metadata agent gives them (names; not all are in the library).
+const SIMILAR: Record<string, string[]> = {
+  'The Night Grooves': ['Moonlight Funk Club', 'Kool & the Gang'],
+  'Emerald Echo': ['Velvet Static', 'Radiohead'],
+  'Velvet Static': ['Emerald Echo'],
+  'Moonlight Funk Club': ['The Night Grooves'],
+  'Retro Rocket': ['Daft Punk'],
+};
 
 // Tag lists like Plex keeps them: each name has a numeric key.
 const TAGS: Record<string, Map<string, number>> = { genre: new Map(), style: new Map(), mood: new Map(), studio: new Map(), country: new Map() };
@@ -42,7 +52,7 @@ let added = 1_700_000_000;
 
 for (const a of ARTISTS) {
   const artistKey = String(key++);
-  artists.push({ ratingKey: artistKey, type: 'artist', title: a.name, titleSort: a.name, thumb: `/library/metadata/${artistKey}/thumb/1`, addedAt: added++, summary: `${a.name} is a band that only exists in Roam's test server.`, Genre: a.genre.map((g) => tag('genre', g)), Country: [tag('country', a.country)], viewCount: 0 });
+  artists.push({ ratingKey: artistKey, type: 'artist', title: a.name, titleSort: a.name, thumb: `/library/metadata/${artistKey}/thumb/1`, addedAt: added++, summary: `${a.name} is a band that only exists in Roam's test server.`, Genre: a.genre.map((g) => tag('genre', g)), Country: [tag('country', a.country)], Style: [...new Set(a.albums.flatMap((al) => al.style))].map((g) => tag('style', g)), Similar: (SIMILAR[a.name] ?? []).map((n) => ({ tag: n })), viewCount: 0 });
   for (const al of a.albums) {
     const albumKey = String(key++);
     const color = COLORS[albums.length % COLORS.length];
@@ -58,7 +68,7 @@ for (const a of ARTISTS) {
       tracks.push({
         ratingKey: trackKey, type: 'track', title: `Track ${i} (${Math.round(220 * Math.pow(2, (tracks.length % 12) / 12))} Hz)`, index: i, parentIndex: 1,
         parentTitle: al.title, parentRatingKey: albumKey, grandparentTitle: a.name, grandparentRatingKey: artistKey,
-        parentThumb: `/library/metadata/${albumKey}/thumb/1`, duration: 40_000, addedAt: added++, viewCount: i % 2, userRating: i * 2,
+        parentThumb: `/library/metadata/${albumKey}/thumb/1`, parentYear: al.year, duration: 40_000, addedAt: added++, viewCount: i % 2, userRating: i * 2,
         Mood: [tag('mood', i % 2 ? 'Calm' : 'Upbeat')],
         Media: [{ duration: 40_000, bitrate: mp3 ? 128 : 900, audioCodec: mp3 ? 'mp3' : 'flac', container: mp3 ? 'mp3' : 'flac',
           Part: [{ key: `/library/parts/${trackKey}/1/file.${mp3 ? 'mp3' : 'flac'}`, container: mp3 ? 'mp3' : 'flac', size: statSync(file).size, _file: file,
@@ -87,7 +97,15 @@ app.use('*', async (c, next) => {
   await next();
 });
 
-app.get('/', (c) => c.json({ MediaContainer: { friendlyName: 'Mock Plex', version: '1.41.0-mock' } }));
+app.get('/', (c) => c.json({ MediaContainer: { friendlyName: 'Mock Plex', version: '1.41.0-mock', machineIdentifier: 'mock-machine' } }));
+app.get('/library/metadata/:key/allLeaves', (c) => {
+  const k = c.req.param('key');
+  return c.json(container(tracks.filter((t) => t.grandparentRatingKey === k)));
+});
+app.post('/playlists', (c) => {
+  console.log('playlist', c.req.query('title'), c.req.query('uri'));
+  return c.json({ MediaContainer: { size: 1 } });
+});
 app.get('/library/sections', (c) => c.json({ MediaContainer: { Directory: [{ key: '1', type: 'artist', title: 'Music' }, { key: '2', type: 'movie', title: 'Movies' }] } }));
 app.get('/library/sections/1/all', (c) => {
   const type = c.req.query('type');

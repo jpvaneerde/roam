@@ -74,7 +74,7 @@ export interface Site {
     format: 'mp3' | 'aac' | 'opus';
     allowDownload: boolean;
   };
-  features: { search: boolean; recentlyPlayed: boolean; turntable: boolean; lyrics: boolean; browseSongs: boolean; genres: boolean };
+  features: { search: boolean; recentlyPlayed: boolean; turntable: boolean; lyrics: boolean; browseSongs: boolean; genres: boolean; mixes: boolean };
   lyrics: { lrclib: boolean };
   access: { usersCanInvite: boolean };
   configured: boolean;
@@ -137,6 +137,11 @@ export interface Track {
   codec: string | null;
   bitrate: number | null;
   container: string | null;
+  year?: number | null;
+  plays?: number;
+  rating?: number | null;
+  /** Why a mix or radio picked it. */
+  why?: string;
 }
 
 export interface Page<T> {
@@ -195,4 +200,44 @@ export interface Lyrics {
   lines: { t: number; text: string }[] | null;
   text: string;
   source: string;
+}
+
+export interface MixRules {
+  start: 'artists' | 'track' | 'album' | 'genres' | 'moods' | 'favourites' | 'surprise';
+  artists: { id: string; name: string }[];
+  genres: string[];
+  moods: string[];
+  trackId: string;
+  albumId: string;
+  adventure: 'familiar' | 'mix' | 'discover';
+  decades: number[];
+  minutes: number;
+  perArtist: number;
+  skipRecentDays: number;
+  order: 'shuffle' | 'oldest' | 'newest';
+  favouritesOnly: boolean;
+}
+
+export const DEFAULT_RULES: MixRules = {
+  start: 'surprise',
+  artists: [],
+  genres: [],
+  moods: [],
+  trackId: '',
+  albumId: '',
+  adventure: 'mix',
+  decades: [],
+  minutes: 60,
+  perArtist: 3,
+  skipRecentDays: 0,
+  order: 'shuffle',
+  favouritesOnly: false,
+};
+
+export interface Mix {
+  id: string;
+  name: string;
+  rules: MixRules;
+  covers: string[];
+  updatedAt: number;
 }

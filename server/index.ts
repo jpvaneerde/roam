@@ -9,6 +9,7 @@ import { userCount } from './auth.ts';
 import { auth, me } from './routes/auth.ts';
 import { library } from './routes/library.ts';
 import { admin, invites } from './routes/admin.ts';
+import { mixes } from './routes/mixes.ts';
 import { PlexError } from './sources/plex.ts';
 import { settings } from './settings.ts';
 import './db.ts';
@@ -41,6 +42,7 @@ app.route('/api/auth', auth);
 app.route('/api/me', me);
 app.route('/api/admin', admin);
 app.route('/api/invites', invites);
+app.route('/api/mixes', mixes);
 app.route('/api', library);
 app.all('/api/*', (c) => c.json({ error: 'Not found' }, 404));
 

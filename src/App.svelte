@@ -15,6 +15,8 @@
   import Search from './pages/Search.svelte';
   import Songs from './pages/Songs.svelte';
   import Genres from './pages/Genres.svelte';
+  import Mixes from './pages/Mixes.svelte';
+  import MixBuilder from './pages/MixBuilder.svelte';
   import Settings from './pages/Settings.svelte';
   import Admin from './pages/Admin.svelte';
 
@@ -122,6 +124,10 @@
       <Songs />
     {:else if router.path === '/genres' && session.site?.features.genres !== false}
       <Genres />
+    {:else if router.path === '/mixes' && session.site?.features.mixes !== false}
+      <Mixes />
+    {:else if seg[1] === 'mix' && seg[2] && session.site?.features.mixes !== false}
+      {#key router.path + router.query.get('preset')}<MixBuilder id={seg[2] === 'new' ? null : seg[2]} />{/key}
     {:else if router.path === '/search'}
       <Search />
     {:else if router.path === '/settings'}

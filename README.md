@@ -23,6 +23,19 @@ like JPlay), their own look and their own queue that follows them between device
 - **Play**: a queue with play next / add to queue / reorder (drag or move up) / remove, shuffle and repeat,
   seeking, the next track loaded early so there's no gap, keyboard shortcuts, lock-screen and headphone controls
   (Media Session), a turntable now-playing screen with the cover as the record label.
+- **Mixes**: playlists made from a few choices, picked fresh every time you play them.
+  1. *Start from* artists, genres, moods, your favourites (rated 4★+ and most played) or anything;
+  2. *How adventurous*: familiar (mostly your start and songs you play), mix it up, or discover (mostly similar
+     artists and songs you haven't played);
+  3. *Era* (decades); 4. *Length*. More options: same artist at most N times, leave out what you played in the
+  last day/week/month, only 4★+, and the order (shuffled with no artist twice in a row, oldest or newest first).
+  The builder shows the choices as one sentence and every picked song with the reason it was picked ("Similar to
+  …", "Played 12 times", "new to you"). Save mixes (they show on Home), or save a list to Plex as a playlist
+  (admins; lands in the Plex owner's account, e.g. for Plexamp). Quick mixes: Surprise me, Your favourites,
+  Something new, Time machine.
+- **Radio**: an endless mix from an artist, album, song, genre, mood or any mix. Starts with ~15 songs and adds
+  20 more whenever about 6 are left, leaving out what it already played. "Similar" comes from Plex's similar
+  artists (when they're in your library) and artists sharing a style or genre.
 - **Streaming**: the original file (FLAC passes straight through and seeks with HTTP ranges), or converted by
   ffmpeg in the Roam pod to MP3, AAC or Opus at the bitrate for the chosen quality. Small MP3/AAC files are
   always sent as they are. Plays are reported back to Plex (optional), so Plexamp's play counts stay right.
@@ -33,7 +46,7 @@ like JPlay), their own look and their own queue that follows them between device
 - **Per site (Admin)**: Plex connection (sign in with Plex, or address + token) and which music libraries to
   show; logo words, tagline, default theme and accent; whether originals are allowed, default quality, stream
   format, bitrates for low/medium/high, downloads; search, recently played, turntable, Songs page, Genres page,
-  lyrics, LRCLIB lookups, who may invite; people (roles, turn off, delete) and all invites.
+  mixes & radio, lyrics, LRCLIB lookups, who may invite; people (roles, turn off, delete) and all invites.
 
 Filters are sent to Plex as its own filter fields (`genre=`, `decade=`, `year>>=`, `album.genre=` for songs, …).
 They are tested against the mock server; if one behaves oddly on a real Plex, the mapping is in
@@ -50,6 +63,7 @@ browser ──https──▶ roam pod (Node: Hono API + built Svelte app, ffmpeg
   (`plex.ts`). Another source (Navidrome/Subsonic, or Roam's own folder index) only has to implement
   `MusicSource`. `stream.ts` decides direct vs. converted and runs ffmpeg. `settings.ts` holds every site
   setting with its default; `prefs.ts` every personal one.
+- `server/mixes.ts` — the mix and radio engine (rules, candidate pools, scoring, ordering), explained at the top.
 - `src/` — the Svelte 5 app. `lib/player.svelte.ts` is the player, `lib/look.ts` applies theme/accent/density.
 - `scripts/mock-plex.ts` — a small fake Plex server with test tones, for development and CI.
 

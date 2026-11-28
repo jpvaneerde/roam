@@ -18,7 +18,7 @@
   </button>
   <button class="ctl" aria-label="Next" title="Next" onclick={() => player.nextTrack()} disabled={!player.hasNext}><Icon name="next" /></button>
   {#if extras}
-    <button class="ctl side" class:on={player.repeat !== 'off'} aria-label={repeatLabel} title={repeatLabel} onclick={() => player.cycleRepeat()}>
+    <button class="ctl side" class:on={player.repeat !== 'off'} aria-label={repeatLabel} title={player.radio ? 'A radio never ends' : repeatLabel} onclick={() => player.cycleRepeat()} disabled={!!player.radio}>
       <Icon name="repeat" />
       {#if player.repeat === 'one'}<span class="one">1</span>{/if}
     </button>

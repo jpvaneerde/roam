@@ -13,6 +13,9 @@ export interface Artist {
   thumb: string | null;
   summary?: string;
   genres?: string[];
+  styles?: string[];
+  /** Names of similar artists according to the music server's metadata. */
+  similar?: string[];
 }
 
 export interface Album {
@@ -46,6 +49,12 @@ export interface Track {
   /** kbps */
   bitrate: number | null;
   container: string | null;
+  /** Album year */
+  year?: number | null;
+  /** Times played (on the music server, all clients) */
+  plays?: number;
+  /** 0–5 stars */
+  rating?: number | null;
 }
 
 export interface Page<T> {
@@ -147,6 +156,12 @@ export interface MusicSource {
   albums(lib: string, opts: Browse<AlbumSort>): Promise<Page<Album>>;
   tracks(lib: string, opts: Browse<TrackSort>): Promise<Page<Track>>;
   filterOptions(lib: string, kind: Kind): Promise<FilterOptions>;
+  /** Every track of an artist. */
+  artistTracks(artistId: string): Promise<Track[]>;
+  /** The artist in the library with exactly this name (case-insensitive). */
+  findArtist(lib: string, name: string): Promise<Artist | null>;
+  /** Save a list of tracks as a playlist on the music server (the owner's account). */
+  savePlaylist?(name: string, trackIds: string[]): Promise<void>;
   /** Lyrics the music server has for this track (sidecar .lrc/.txt, embedded, or its own provider). */
   lyrics(trackId: string): Promise<Lyrics | null>;
   artist(id: string): Promise<{ artist: Artist; albums: Album[] }>;

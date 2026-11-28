@@ -2,8 +2,15 @@
 // Original files seek natively (HTTP ranges). Transcodes are a live stream: seeking asks the
 // server again from that point (?t=seconds), and the position is that offset + the element's time.
 
-import { api, art, type PlayInfo, type Quality, type Track } from './server';
+import { api, art, type MixRules, type PlayInfo, type Quality, type Track } from './server';
 import { session } from './session.svelte';
+import { libraries } from './library.svelte';
+
+/** A radio: the queue never runs out; more songs like the start are added as you listen. */
+export interface Radio {
+  label: string;
+  rules: MixRules;
+}
 
 type Repeat = 'off' | 'all' | 'one';
 
@@ -14,6 +21,7 @@ interface Saved {
   shuffle: boolean;
   repeat: Repeat;
   unshuffled?: string[] | null;
+  radio?: Radio | null;
   savedAt: number;
 }
 
@@ -34,12 +42,13 @@ class Player {
   info = $state<PlayInfo | null>(null);
   /** The full-screen now-playing view. */
   expanded = $state(false);
+  radio = $state<Radio | null>(null);
   /** Open the now-playing view with this beside it (set just before expanding). */
   openSide: 'queue' | 'lyrics' | null = null;
 
   current = $derived(this.index >= 0 ? (this.queue[this.index] ?? null) : null);
   duration = $derived((this.current?.duration ?? 0) / 1000);
-  hasNext = $derived(this.index < this.queue.length - 1 || (this.repeat === 'all' && this.queue.length > 0));
+  hasNext = $derived(this.index < this.queue.length - 1 || (this.repeat === 'all' && this.queue.length > 0) || !!this.radio);
   hasPrev = $derived(this.index > 0);
 
   private audio: HTMLAudioElement | null = null;
@@ -61,9 +70,11 @@ class Player {
 
   /* ---------- starting things ---------- */
 
-  /** Play a list of tracks, starting at `start`. */
-  async playList(tracks: Track[], start = 0, opts: { shuffle?: boolean } = {}) {
+  /** Play a list of tracks, starting at `start`. Stops a radio. */
+  async playList(tracks: Track[], start = 0, opts: { shuffle?: boolean; radio?: Radio } = {}) {
     if (!tracks.length) return;
+    this.radio = opts.radio ?? null;
+    if (this.radio) this.repeat = 'off';
     this.queue = [...tracks];
     this.index = Math.max(0, Math.min(start, tracks.length - 1));
     this.unshuffled = null;
@@ -114,7 +125,50 @@ class Player {
     this.save();
   }
 
+  /** Start a radio: the first songs now, more as you listen. */
+  async startRadio(radio: Radio) {
+    const first = await this.radioBatch(radio, [], 15);
+    if (!first.length) throw new Error('Nothing to play for this radio.');
+    await this.playList(first, 0, { radio });
+  }
+
+  stopRadio() {
+    this.radio = null;
+    this.save();
+  }
+
+  private refilling = false;
+  private async radioBatch(radio: Radio, exclude: string[], size: number): Promise<Track[]> {
+    const r = await api.post<{ tracks: Track[] }>('/mixes/radio', { rules: radio.rules, lib: libraries.current, exclude, size });
+    return r.tracks;
+  }
+
+  /** Keep a radio's queue topped up. */
+  private async refill() {
+    const radio = this.radio;
+    if (!radio || this.refilling || this.queue.length - this.index > 6) return;
+    this.refilling = true;
+    try {
+      const more = await this.radioBatch(radio, this.queue.map((t) => t.id).slice(-500), 20);
+      if (this.radio === radio && more.length) {
+        this.queue.push(...more);
+        // A radio can run for days: forget songs long past.
+        if (this.index > 80) {
+          const drop = this.index - 40;
+          this.queue.splice(0, drop);
+          this.index -= drop;
+        }
+        this.save();
+      }
+    } catch {
+      /* try again at the next song */
+    } finally {
+      this.refilling = false;
+    }
+  }
+
   clear() {
+    this.radio = null;
     this.audio?.pause();
     this.audio?.removeAttribute('src');
     this.dropPreload();
@@ -158,6 +212,7 @@ class Player {
   async nextTrack(auto = false) {
     if (!this.queue.length) return;
     if (auto && this.repeat === 'one') return this.load(0, true);
+    if (this.index >= this.queue.length - 1 && this.radio) await this.refill();
     if (this.index < this.queue.length - 1) this.index++;
     else if (this.repeat === 'all') this.index = 0;
     else {
@@ -236,6 +291,7 @@ class Player {
   }
 
   cycleRepeat() {
+    if (this.radio) return;
     this.repeat = this.repeat === 'off' ? 'all' : this.repeat === 'all' ? 'one' : 'off';
     this.save();
   }
@@ -294,6 +350,7 @@ class Player {
     if (!track) return;
     const seq = ++this.loadSeq;
     this.error = null;
+    void this.refill();
     this.position = at;
     this.reported = at > 0 && this.reported;
     if (at === 0) this.reported = false;
@@ -448,6 +505,7 @@ class Player {
       shuffle: this.shuffle,
       repeat: this.repeat,
       unshuffled: this.unshuffled,
+      radio: $state.snapshot(this.radio) as Radio | null,
       savedAt: Date.now(),
     };
   }
@@ -482,6 +540,7 @@ class Player {
     this.shuffle = !!pick.shuffle;
     this.repeat = pick.repeat ?? 'off';
     this.unshuffled = pick.unshuffled ?? null;
+    this.radio = pick.radio ?? null;
     if (this.current) this.setMetadata(this.current);
   }
 

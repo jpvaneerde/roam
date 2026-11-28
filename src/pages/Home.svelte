@@ -8,10 +8,19 @@
   import AlbumGrid from '../lib/ui/AlbumGrid.svelte';
   import Icon from '../lib/ui/Icon.svelte';
   import { filterOptions, hue } from '../lib/filters';
+  import { describe, presetRules, PRESETS } from '../lib/mixes';
+  import { playMix, playRules } from '../lib/actions';
+  import MixCard from '../lib/ui/MixCard.svelte';
+  import type { Mix } from '../lib/server';
 
   let data = $state<{ recentlyAdded: Album[]; recentlyPlayed: Album[] } | null>(null);
   let error = $state<string | null>(null);
   let genres = $state<string[]>([]);
+  let mixes = $state<Mix[]>([]);
+  const mixesOn = $derived(session.site?.features.mixes !== false);
+  $effect(() => {
+    if (mixesOn) untrack(() => api.get<{ mixes: Mix[] }>('/mixes').then((r) => (mixes = r.mixes)).catch(() => {}));
+  });
 
   $effect(() => {
     const lib = libraries.current;
@@ -53,6 +62,26 @@
       <AlbumGrid albums={data.recentlyPlayed} row />
     </section>
   {/if}
+  {#if mixesOn}
+    <section class="section">
+      <div class="section-head">
+        <h2>Mixes</h2>
+        <a href="/mixes" onclick={router.link}>All mixes</a>
+      </div>
+      <div class="mixes">
+        {#each mixes.slice(0, 8) as m (m.id)}
+          <MixCard name={m.name} blurb={describe(m.rules)} covers={m.covers} href="/mix/{m.id}" onclick={router.link} onplay={() => playMix(m.id)} />
+        {/each}
+        {#each PRESETS.slice(0, Math.max(0, 6 - mixes.length)) as p (p.id)}
+          <MixCard name={p.name} blurb={p.blurb} href="/mix/new?preset={p.id}" onclick={router.link} onplay={() => playRules(presetRules(p.id))} />
+        {/each}
+      </div>
+    </section>
+  {/if}
+  <nav class="more-links">
+    {#if session.site?.features.browseSongs !== false}<a href="/songs" onclick={router.link}><Icon name="song" /> All songs</a>{/if}
+    {#if session.site?.features.genres !== false}<a href="/genres" onclick={router.link}><Icon name="tag" /> Genres & decades</a>{/if}
+  </nav>
   {#if genres.length && session.site?.features.genres !== false}
     <section class="section">
       <div class="section-head">
@@ -100,6 +129,35 @@
   }
   .view:hover {
     border-color: var(--accent);
+  }
+  .mixes {
+    display: grid;
+    grid-auto-flow: column;
+    grid-auto-columns: var(--grid-min, 170px);
+    gap: 1.1rem;
+    overflow-x: auto;
+    padding-bottom: 0.5rem;
+  }
+  .more-links {
+    display: none;
+    gap: 0.5rem;
+  }
+  .more-links a {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    padding: 0.5em 0.9em;
+    border-radius: 10px;
+    background: var(--card);
+    border: 1px solid var(--line);
+    color: var(--text);
+    font-weight: 700;
+    text-decoration: none;
+  }
+  @media (max-width: 760px) {
+    .more-links {
+      display: flex;
+    }
   }
   .genres {
     display: flex;
