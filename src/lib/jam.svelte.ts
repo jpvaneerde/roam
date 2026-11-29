@@ -125,6 +125,14 @@ class JamHost {
     this.applying = true;
     try {
       if (!cur) return;
+      // Back after a reload: same song, but the jam plays on and this player stands still.
+      if (this.seen.jumpRev === 0 && player.current?.id === cur.id && s.playing && !player.playing) {
+        const at = jamPosition(j);
+        if (Math.abs(player.position - at) > 2) player.seek(at);
+        await player.play();
+        this.mirrored = this.queueKey();
+        return;
+      }
       // Someone skipped or jumped (or this device just took over): play that song.
       if (s.jumpRev !== this.seen.jumpRev && player.current?.id !== cur.id) {
         await player.playList(s.queue, s.index, { follow: true });
@@ -220,7 +228,8 @@ class JamHost {
   private reporting = false;
   report() {
     const j = this.jam;
-    if (!j || !this.playsHere || this.reporting) return;
+    // Waiting for a tap to start the sound: don't pause the jam for everyone meanwhile.
+    if (!j || !this.playsHere || this.reporting || player.blocked) return;
     this.reporting = true;
     void api
       .post(`/live/jams/${j.id}/report`, { deviceId: live.device, trackId: player.current?.id, position: player.position, playing: player.playing, label: outputLabel() })

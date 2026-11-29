@@ -153,7 +153,7 @@
             <span class="badge muted">{jplayers.active ? `Playing on ${jplayers.active.name}` : cast.active ? `Playing on ${cast.device}` : outputs.airplayActive ? 'Playing over AirPlay' : infoText}</span>
             {#if !IOS || cast.active || jplayers.active}<Volume />{/if}
           </div>
-          {#if player.error}<p class="notice error">{player.error}</p>{/if}
+          {#if player.blocked}<button class="notice tap" onclick={() => player.play()}>▶ Tap to start the sound here<small class="muted">Your browser waits for a tap before it plays by itself.</small></button>{:else if player.error}<p class="notice error">{player.error}</p>{/if}
         </div>
       </section>
 
@@ -492,5 +492,21 @@
     .queue-open .stage {
       display: none;
     }
+  }
+  .tap {
+    display: flex;
+    flex-direction: column;
+    gap: 0.2rem;
+    width: 100%;
+    font: inherit;
+    font-weight: 600;
+    text-align: center;
+    color: inherit;
+    cursor: pointer;
+    border: 1px solid color-mix(in srgb, var(--accent) 45%, transparent);
+    background: color-mix(in srgb, var(--accent) 16%, transparent);
+  }
+  .tap small {
+    font-weight: 400;
   }
 </style>

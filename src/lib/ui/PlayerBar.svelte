@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { live } from '../live.svelte';
+  import { jam } from '../jam.svelte';
   import { player } from '../player.svelte';
   import { art } from '../server';
   import Controls from './Controls.svelte';
@@ -35,7 +37,7 @@
       </button>
       <button class="text" onclick={() => (player.expanded = true)}>
         <span class="title">{t.title}</span>
-        <span class="artist muted">{#if jplayers.active}<span class="on-air"><Icon name="speaker" size="0.95em" /> {jplayers.active.name}</span>{' · '}{:else if cast.active}<span class="on-air"><Icon name="cast" size="0.95em" /> {cast.device}</span>{' · '}{/if}{#if player.radio}<span class="on-air"><Icon name="radio" size="0.95em" /> {player.radio.label}</span>{' · '}{/if}{t.artist}</span>
+        <span class="artist muted">{#if player.blocked}<span class="on-air">Tap ▶ to start the sound</span>{' · '}{/if}{#if live.myJam && (jam.playsHere || jam.remoteHere)}<span class="on-air"><Icon name="jam" size="0.95em" /> {live.myJam.name}{live.myJam.output.kind === 'jplayer' ? ` on ${live.myJam.output.name}` : ''}</span>{' · '}{:else if jplayers.active}<span class="on-air"><Icon name="speaker" size="0.95em" /> {jplayers.active.name}</span>{' · '}{:else if cast.active}<span class="on-air"><Icon name="cast" size="0.95em" /> {cast.device}</span>{' · '}{/if}{#if player.radio}<span class="on-air"><Icon name="radio" size="0.95em" /> {player.radio.label}</span>{' · '}{/if}{t.artist}</span>
       </button>
       {#if player.error}<span class="err" title={player.error}>!</span>{/if}
     </div>

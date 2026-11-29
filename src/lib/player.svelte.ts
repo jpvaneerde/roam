@@ -54,6 +54,12 @@ class Player {
   volume = $state(1);
   muted = $state(false);
   error = $state<string | null>(null);
+  /**
+   * The browser wouldn't start the sound by itself (phones need a tap on the page first, e.g. after
+   * the app reloaded and a jam or "listen along" wanted to carry on). The first tap anywhere starts it.
+   */
+  blocked = $state(false);
+  private unblock: (() => void) | null = null;
   info = $state<PlayInfo | null>(null);
   /** The full-screen now-playing view. */
   expanded = $state(false);
@@ -256,12 +262,44 @@ class Player {
     if (!this.audio?.src) return this.load(this.position, true);
     try {
       await this.audio.play();
+      this.clearBlocked();
     } catch (e) {
-      if ((e as Error).name !== 'AbortError') this.error = 'The browser blocked playback. Press play again.';
+      const name = (e as Error).name;
+      if (name === 'NotAllowedError') this.waitForTap();
+      else if (name !== 'AbortError') this.error = `Couldn't start “${this.current?.title ?? 'this track'}”.`;
     }
   }
 
+  private waitForTap() {
+    this.playing = false;
+    this.buffering = false;
+    this.blocked = true;
+    this.setMediaState();
+    if (this.unblock) return;
+    const go = () => {
+      this.clearBlocked();
+      // Called inside the tap: the browser allows it now.
+      if (this.current && !this.remote) void this.play();
+    };
+    const opts = { capture: true, once: true } as const;
+    const off = () => {
+      document.removeEventListener('pointerup', go, opts);
+      document.removeEventListener('keydown', go, opts);
+    };
+    document.addEventListener('pointerup', go, opts);
+    document.addEventListener('keydown', go, opts);
+    this.unblock = off;
+  }
+
+  private clearBlocked() {
+    if (!this.blocked && !this.unblock) return;
+    this.blocked = false;
+    this.unblock?.();
+    this.unblock = null;
+  }
+
   pause() {
+    this.clearBlocked();
     if (this.remote) return this.remote.pause();
     this.audio?.pause();
   }
