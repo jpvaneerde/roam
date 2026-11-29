@@ -260,7 +260,7 @@
       <button class="btn" onclick={() => generate()} disabled={!ready || busy} title="Pick again"><Icon name="refresh" /> New picks</button>
       <button class="btn" onclick={save} disabled={!ready}><Icon name="bookmark" /> {mix ? 'Save changes' : 'Save mix'}</button>
       {#if session.isAdmin}<button class="btn ghost" onclick={toPlex} disabled={!tracks.length} title="Save these songs as a playlist in Plex (your account), e.g. for Plexamp">To Plex</button>{/if}
-      {#if mix}<button class="btn ghost danger" onclick={remove}><Icon name="trash" /></button>{/if}
+      {#if mix}<button class="btn ghost danger" onclick={remove} aria-label="Delete this mix" title="Delete this mix"><Icon name="trash" /></button>{/if}
     </div>
     <p class="muted meta">
       {#if !ready}

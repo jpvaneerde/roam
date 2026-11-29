@@ -21,6 +21,12 @@ export const PLEX_TOKEN = env.PLEX_TOKEN || '';
 export const FFMPEG = env.FFMPEG || 'ffmpeg';
 /** Most transcodes running at once (each is one ffmpeg process). */
 export const MAX_TRANSCODES = Number(env.MAX_TRANSCODES || 6);
+/**
+ * How many proxies in front of Roam add themselves to X-Forwarded-For (the ingress: 1). The
+ * client's address is that many entries from the right; anything further left was sent by the
+ * client itself and can't be trusted. 0: use the connection's own address.
+ */
+export const TRUSTED_PROXIES = Math.max(0, Number(env.TRUSTED_PROXIES ?? 1) || 0);
 
 export interface OidcProviderConfig {
   id: string;

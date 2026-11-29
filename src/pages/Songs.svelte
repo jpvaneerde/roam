@@ -54,7 +54,7 @@
   <div class="row-gap">
     <button class="btn primary" onclick={() => playAll(false)} disabled={!list.total}><Icon name="play" /> Play</button>
     <button class="btn" onclick={() => playAll(true)} disabled={!list.total}><Icon name="shuffle" /> Shuffle</button>
-    <button class="btn ghost" onclick={queueAll} disabled={!list.total} title="Add all to the queue"><Icon name="queue" /></button>
+    <button class="btn ghost" onclick={queueAll} disabled={!list.total} title="Add all to the queue" aria-label="Add all to the queue"><Icon name="queue" /></button>
   </div>
 </div>
 <FilterBar kind="track" defaultSort="title" />

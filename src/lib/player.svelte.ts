@@ -67,6 +67,12 @@ class Player {
   /** Sleep timer: stop at this time, or at the end of the track. */
   sleep = $state<{ until: number | null; endOfTrack: boolean } | null>(null);
   remote: RemoteTarget | null = null;
+  /**
+   * Set while this app hosts a jam: "Play" on an album, a mix or a song then plays it in the jam
+   * (right away, keeping everyone's requests) instead of replacing the jam's queue. Returns true
+   * when it took the songs.
+   */
+  jamTakes: ((tracks: Track[]) => boolean) | null = null;
   /** Called when the listener starts something themselves (ends "listen along"). */
   onTakeover: (() => void) | null = null;
   /** Open the now-playing view with this beside it (set just before expanding). */
@@ -99,6 +105,10 @@ class Player {
   /** Play a list of tracks, starting at `start`. Stops a radio. */
   async playList(tracks: Track[], start = 0, opts: { shuffle?: boolean; radio?: Radio; follow?: boolean } = {}) {
     if (!tracks.length) return;
+    if (!opts.follow && this.jamTakes) {
+      const order = opts.shuffle ? [...tracks].sort(() => Math.random() - 0.5) : tracks.slice(Math.max(0, start));
+      if (this.jamTakes(order.slice(0, 200))) return;
+    }
     if (!opts.follow) this.onTakeover?.();
     this.radio = opts.radio ?? null;
     if (this.radio) this.repeat = 'off';

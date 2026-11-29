@@ -76,7 +76,8 @@ Only for people with an account (no guests).
 - **Who's listening:** Home shows what others play right now. Everyone picks in Settings who sees
   that: *people at home, when both are at home* (default), *everyone*, or *nobody*. "At home" means
   the app connects from one of the admin's **home networks** (Admin → Features, e.g.
-  `192.168.1.0/24`), read from `X-Forwarded-For`. At home, roam.jplay.cloud must reach the cluster
+  `192.168.1.0/24`), read from `X-Forwarded-For`: only the entry the ingress added counts
+  (`TRUSTED_PROXIES`, default 1; set 2 if another proxy such as Cloudflare sits in front). At home, roam.jplay.cloud must reach the cluster
   with the phone's own address (internal DNS, or hairpin NAT: the masquerade hides it).
 - **Listen along:** play what someone else plays, in step, on your own device. Doing anything
   yourself (another song, next) ends it.

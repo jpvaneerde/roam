@@ -133,7 +133,7 @@ class Live {
         void this.report();
       });
     });
-    this.timer = window.setInterval(() => void this.report(true), 15_000);
+    this.timer = window.setInterval(() => void this.report(!!player.current), 15_000);
     // Back from the background: reconnect if the phone dropped the connection, and tell the
     // others what really plays now.
     if (this.onWake) {
@@ -256,9 +256,11 @@ class Live {
       toast.show(f.kind === 'jam' ? `${f.name} has ended.` : `${f.name} stopped playing.`);
       return;
     }
+    if (this.switching) return;
     if (player.current?.id !== t.track.id) {
       const track = t.track;
-      void player.playList([track], 0, { follow: true }).then(() => {
+      this.switching = true;
+      void player.playList([track], 0, { follow: true }).finally(() => (this.switching = false)).then(() => {
         const now = this.target();
         if (now && now.track.id === track.id && now.position > 1) player.seek(now.position);
         this.heldByThem = !t.playing;
@@ -274,8 +276,16 @@ class Live {
       this.heldByThem = false;
       void player.play();
     }
-    if (player.playing && Math.abs(player.position - t.position) > 3) player.seek(t.position);
+    // Catch up when more than 3 s apart; not while loading (each seek of a converted stream starts
+    // it again), and at most every 10 s.
+    if (player.playing && !player.buffering && Math.abs(player.position - t.position) > 3 && Date.now() - this.lastSeek > 10_000) {
+      this.lastSeek = Date.now();
+      player.seek(t.position);
+    }
   }
+
+  private switching = false;
+  private lastSeek = 0;
 
   /** While following: check the drift every few seconds too (reports don't come every second). */
   private driftTimer = typeof window !== 'undefined' ? window.setInterval(() => this.follow && this.followUpdate(), 4000) : 0;

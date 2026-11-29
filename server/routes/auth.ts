@@ -1,4 +1,5 @@
 import { Hono } from 'hono';
+import { deleteCookie, getCookie, setCookie } from 'hono/cookie';
 import { HTTPException } from 'hono/http-exception';
 import {
   checkInvite,
@@ -22,12 +23,16 @@ import {
 } from '../auth.ts';
 import { all, get, now, run, tx } from '../db.ts';
 import { authorizationUrl, finish, newFlow, provider, publicProviders } from '../oidc.ts';
-import { ADMIN_EMAIL } from '../config.ts';
+import { ADMIN_EMAIL, SECURE_COOKIES } from '../config.ts';
 import { cleanPrefs, parsePrefs } from '../prefs.ts';
 import { forgetUser, refresh as refreshLive } from '../live.ts';
 import { publicView } from '../settings.ts';
 
 export const auth = new Hono<Env>();
+
+// The sign-in must finish in the browser that started it (otherwise someone could send you a
+// half-done sign-in of their own and have you logged in as them).
+const FLOW_COOKIE = SECURE_COOKIES ? '__Host-roam-oidc' : 'roam-oidc';
 
 const bad = (msg: string, status: 400 | 401 | 403 | 404 | 409 | 429 = 400) => new HTTPException(status, { message: msg });
 
@@ -155,6 +160,7 @@ auth.get('/oidc/:provider/start', async (c) => {
     link?.id ?? null,
     now(),
   );
+  setCookie(c, FLOW_COOKIE, flow.state, { httpOnly: true, secure: SECURE_COOKIES, sameSite: 'Lax', path: '/', maxAge: 15 * 60 });
   try {
     return c.redirect(await authorizationUrl(p, flow));
   } catch (e) {
@@ -173,6 +179,9 @@ auth.get('/oidc/:provider/callback', async (c) => {
     stateId,
   );
   run('DELETE FROM oidc_states WHERE state = ?', stateId);
+  const sameBrowser = !!stateId && getCookie(c, FLOW_COOKIE) === stateId;
+  deleteCookie(c, FLOW_COOKIE, { path: '/', secure: SECURE_COOKIES });
+  if (st && !sameBrowser) return fail('This sign-in was started in another browser. Start it again here.');
   if (!p || !st || st.provider !== p.id || st.created_at < now() - 15 * 60_000) return fail('The sign-in took too long or was interrupted. Try again.');
   if (c.req.query('error')) return fail(`${p.label} said: ${c.req.query('error_description') || c.req.query('error')}`);
 

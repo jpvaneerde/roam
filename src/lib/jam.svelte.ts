@@ -87,6 +87,14 @@ class JamHost {
     live.on('jam-ended', (d) => toast.show(`${d.by} ended the jam “${d.name}”.`));
     live.on('jam-note', (d) => toast.show(String(d.text)));
     live.on('hello', () => this.report());
+    player.jamTakes = (tracks) => {
+      const j = this.jam;
+      if (!j) return false;
+      void jamCommand(j.id, { type: 'add', where: 'now', tracks: tracks.map((t) => $state.snapshot(t)) }).then(
+        (ok) => ok && toast.show(`Playing in ${j.name}: “${tracks[0].title}”${tracks.length > 1 ? ` and ${tracks.length - 1} more` : ''}`),
+      );
+      return true;
+    };
     live.on('wake', () => this.report());
   }
 

@@ -12,8 +12,9 @@
 //   the songs' lengths, so everyone keeps seeing the right song; the app corrects it when it's back.
 
 import { randomUUID } from 'node:crypto';
-import { all, db, run, now } from './db.ts';
+import { all, db, get, run, now } from './db.ts';
 import { appendKeys, control, listPlayers, playKeys, state as jpState } from './jplayers.ts';
+import { settings } from './settings.ts';
 import { cleanRules, generate, type MixRules } from './mixes.ts';
 import { source } from './sources/index.ts';
 import { cleanTrack, hostConnected, refresh, sendTo, type LiveTrack } from './live.ts';
@@ -430,7 +431,14 @@ export async function command(id: string, user: Who, cmd: Record<string, unknown
       const tracks = (Array.isArray(cmd.tracks) ? cmd.tracks : []).slice(0, 200).map(cleanTrack).filter((t): t is LiveTrack => !!t);
       if (!tracks.length) throw new JamError('Nothing to add.');
       const mine = tracks.map((t) => ({ ...t, by, why: null }));
-      if (cmd.where === 'next') {
+      if (cmd.where === 'now') {
+        mayControl();
+        j.queue.splice(j.index + 1, 0, ...mine);
+        j.rev++;
+        await jumpTo(j, j.index + 1, true);
+        note = `${user.name} is playing “${tracks[0].title}”${tracks.length > 1 ? ` and ${tracks.length - 1} more` : ''}`;
+        break;
+      } else if (cmd.where === 'next') {
         j.queue.splice(j.index + 1, 0, ...mine);
       } else {
         // Before the radio's picks: what people ask for comes first.
@@ -532,6 +540,10 @@ export async function command(id: string, user: Who, cmd: Record<string, unknown
     case 'output': {
       hostOnly();
       if (cmd.kind === 'jplayer') {
+        const jp = settings().jplayer;
+        const role = get<{ role: string }>('SELECT role FROM users WHERE id = ?', user.id)?.role;
+        if (!jp.hubUrl) throw new JamError('No JPlayer hub is set up.', 404);
+        if (jp.who === 'admins' && role !== 'admin') throw new JamError('Only admins can play on the JPlayers.', 403);
         const p = (await listPlayers()).find((x) => x.id === cmd.id);
         if (!p) throw new JamError('That JPlayer is gone.', 404);
         setClock(j, position(j));

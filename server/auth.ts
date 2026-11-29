@@ -2,7 +2,7 @@ import { randomBytes, randomUUID, scrypt, timingSafeEqual, createHash } from 'no
 import type { Context, MiddlewareHandler } from 'hono';
 import { getCookie, setCookie, deleteCookie } from 'hono/cookie';
 import { HTTPException } from 'hono/http-exception';
-import { ADMIN_EMAIL, SECURE_COOKIES, SESSION_DAYS } from './config.ts';
+import { ADMIN_EMAIL, SECURE_COOKIES, SESSION_DAYS, TRUSTED_PROXIES } from './config.ts';
 import { get, run, now } from './db.ts';
 import { parsePrefs } from './prefs.ts';
 import { settings } from './settings.ts';
@@ -217,11 +217,17 @@ setInterval(() => {
   for (const [k, v] of hits) if (v.every((x) => t - x > 3_600_000)) hits.delete(k);
 }, 600_000).unref();
 
+/**
+ * The client's address. Only the entries our own proxies added to X-Forwarded-For count: the
+ * leftmost one is whatever the client sent, so trusting it would let anyone on the internet look
+ * "at home" (and dodge the login limits).
+ */
 export function clientIp(c: Context): string {
-  return (
-    c.req.header('x-forwarded-for')?.split(',')[0].trim() ||
-    c.req.header('x-real-ip') ||
-    (c.env as { incoming?: { socket?: { remoteAddress?: string } } })?.incoming?.socket?.remoteAddress ||
-    'unknown'
-  );
+  const socket = (c.env as { incoming?: { socket?: { remoteAddress?: string } } })?.incoming?.socket?.remoteAddress;
+  const chain = (c.req.header('x-forwarded-for') ?? '')
+    .split(',')
+    .map((s) => s.trim())
+    .filter(Boolean);
+  const ip = TRUSTED_PROXIES > 0 && chain.length ? chain[Math.max(0, chain.length - TRUSTED_PROXIES)] : socket;
+  return (ip ?? 'unknown').replace(/^::ffff:/, '');
 }
