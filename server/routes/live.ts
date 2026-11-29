@@ -3,7 +3,8 @@ import { HTTPException } from 'hono/http-exception';
 import { streamSSE } from 'hono/streaming';
 import { clientIp, requireUser, type Env } from '../auth.ts';
 import { settings } from '../settings.ts';
-import { addClient, command, endJam, getJam, isHome, joinJam, JamError, leaveJam, report, setJamState, startJam } from '../live.ts';
+import { addClient, canSeeJam, isHome, report as reportPresence, viewerHome } from '../live.ts';
+import { command, endJam, getJam, JamError, joinJam, leaveJam, report as reportJam, startJam } from '../jams.ts';
 
 export const live = new Hono<Env>();
 live.use(requireUser);
@@ -18,11 +19,10 @@ const device = (v: unknown) => (typeof v === 'string' && /^[\w-]{6,64}$/.test(v)
 live.get('/', (c) => {
   const u = c.get('user');
   const ip = clientIp(c);
-  const home = isHome(ip);
   c.header('X-Accel-Buffering', 'no');
   c.header('Cache-Control', 'no-store');
   return streamSSE(c, async (stream) => {
-    await stream.writeSSE({ event: 'hello', data: JSON.stringify({ serverTime: Date.now(), home }) });
+    await stream.writeSSE({ event: 'hello', data: JSON.stringify({ serverTime: Date.now(), home: isHome(ip) }) });
     const remove = addClient(u.id, device(c.req.query('device')), ip, stream);
     await new Promise<void>((resolve) => stream.onAbort(() => resolve()));
     remove();
@@ -33,7 +33,7 @@ live.get('/', (c) => {
 live.post('/presence', async (c) => {
   const u = c.get('user');
   const b = await c.req.json<{ deviceId?: string; track?: unknown; position?: number; playing?: boolean; output?: string }>();
-  report(u.id, u.name, clientIp(c), { ...b, deviceId: device(b.deviceId) });
+  reportPresence(u.id, u.name, clientIp(c), { ...b, deviceId: device(b.deviceId) });
   return c.json({ ok: true });
 });
 
@@ -41,21 +41,23 @@ live.post('/presence', async (c) => {
 
 live.post('/jams', async (c) => {
   const u = c.get('user');
-  const b = await c.req.json<{ deviceId?: string; name?: string; visibility?: string; membersCanSkip?: boolean; state?: unknown }>();
+  const b = await c.req.json<Record<string, unknown>>();
   const j = startJam(u, device(b.deviceId), b);
   return c.json({ id: j.id });
 });
 
-live.put('/jams/:id/state', async (c) => {
+/** The host's app: what it plays now. */
+live.post('/jams/:id/report', async (c) => {
   const u = c.get('user');
-  const b = await c.req.json<{ deviceId?: string; state?: unknown }>();
-  setJamState(c.req.param('id'), u.id, device(b.deviceId), b.state);
+  const b = await c.req.json<{ deviceId?: string; trackId?: string; position?: number; playing?: boolean; label?: string }>();
+  reportJam(c.req.param('id'), u.id, device(b.deviceId), b);
   return c.json({ ok: true });
 });
 
 live.post('/jams/:id/join', (c) => {
   const u = c.get('user');
-  joinJam(c.req.param('id'), u, isHome(clientIp(c)));
+  const j = getJam(c.req.param('id'));
+  joinJam(j.id, u, canSeeJam(u.id, viewerHome(u.id, isHome(clientIp(c))), j));
   return c.json({ ok: true });
 });
 
@@ -65,13 +67,13 @@ live.post('/jams/:id/leave', (c) => {
 });
 
 live.post('/jams/:id/command', async (c) => {
-  command(c.req.param('id'), c.get('user'), await c.req.json());
+  await command(c.req.param('id'), c.get('user'), await c.req.json());
   return c.json({ ok: true });
 });
 
 live.delete('/jams/:id', (c) => {
-  getJam(c.req.param('id'));
-  endJam(c.req.param('id'), c.get('user').id);
+  const u = c.get('user');
+  endJam(c.req.param('id'), u, u.role === 'admin');
   return c.json({ ok: true });
 });
 

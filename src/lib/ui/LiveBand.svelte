@@ -10,7 +10,7 @@
 {#if live.follow}
   <div class="band">
     <Icon name="headphones" size="1.1em" />
-    <span>Listening along with <b>{live.follow.name}</b></span>
+    <span>{live.follow.kind === 'jam' ? 'Hearing' : 'Listening along with'} <b>{live.follow.name}</b>{live.follow.kind === 'jam' ? ' here' : ''}</span>
     <button class="btn ghost small" onclick={() => live.stopFollow()}>Stop</button>
   </div>
 {:else if jam && router.path !== `/jam/${jam.id}`}
@@ -18,8 +18,8 @@
     <Icon name="jam" size="1.1em" />
     <span>
       {jam.role === 'host' ? 'Hosting' : 'In'} <b>{jam.name}</b>
-      {#if jam.state.output}<span class="muted"> · on {jam.state.output}</span>{/if}
-      {#if !jam.hostOnline}<span class="warn"> · on hold</span>{/if}
+      {#if jam.output.name}<span class="muted"> · on {jam.output.name}</span>{/if}
+      {#if jam.problem}<span class="warn"> · needs attention</span>{:else if !jam.hostOnline}<span class="warn"> · host's app closed</span>{/if}
     </span>
     <span class="go muted">Open</span>
   </a>

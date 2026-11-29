@@ -107,6 +107,10 @@ class JPlayerRemote implements RemoteTarget {
     this.startPolling();
   }
 
+  wake() {
+    void this.poll();
+  }
+
   private startPolling() {
     clearInterval(this.poller);
     this.strayPolls = 0;

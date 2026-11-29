@@ -35,10 +35,10 @@
           <Cover thumb={t?.thumb} size={120} alt="" />
           <div class="who">
             <b><Icon name="jam" size="1em" /> {j.name}</b>
-            <span class="muted">{j.host.name}{j.members.length ? ` + ${j.members.length}` : ''}{j.state.output ? ` · on ${j.state.output}` : ''}</span>
+            <span class="muted">{j.host.name}{j.members.length ? ` + ${j.members.length}` : ''}{j.output.name ? ` · on ${j.output.name}` : ''}</span>
             {#if t}<span class="what">{t.title} <span class="muted">— {t.artist}</span></span>{/if}
           </div>
-          <button class="btn primary small" onclick={() => join(j.id)} disabled={!j.hostOnline} title={j.hostOnline ? '' : 'The host’s app is closed'}>Join</button>
+          <button class="btn primary small" onclick={() => join(j.id)}>Join</button>
         </div>
       {/each}
       {#each live.people as p (p.id)}

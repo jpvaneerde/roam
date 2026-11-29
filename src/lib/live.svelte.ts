@@ -29,8 +29,25 @@ export interface JamView {
   members: { id: string; name: string }[];
   role: 'host' | 'member' | 'none';
   hostDevice: string;
+  /** It plays on (a JPlayer, or the host's app is there). */
   hostOnline: boolean;
-  state: { queue: Track[]; index: number; position: number; playing: boolean; output: string; at: number; age: number };
+  output: { kind: 'app' | 'jplayer'; id?: string; name: string };
+  radio: boolean;
+  problem: string | null;
+  /** The host's app is quiet: the song shown is worked out from the songs' lengths. */
+  estimated: boolean;
+  state: { queue: Track[]; offset: number; index: number; playing: boolean; pos: number; posAt: number; rev: number; jumpRev: number; ctlRev: number };
+}
+
+/** Server time minus ours (the jam's clock is the server's). */
+let skew = 0;
+
+/** Where the jam's song is now (seconds). */
+export function jamPosition(j: JamView, t = Date.now()) {
+  const s = j.state;
+  const cur = s.queue[s.index];
+  const p = s.playing ? s.pos + (t + skew - s.posAt) / 1000 : s.pos;
+  return Math.max(0, cur?.duration ? Math.min(p, cur.duration / 1000) : p);
 }
 
 type Handler = (data: Record<string, unknown>) => void;
@@ -61,8 +78,8 @@ class Live {
   jams = $state<JamView[]>([]);
   /** When the last state arrived (to age positions). */
   receivedAt = $state(0);
-  /** Listening along with someone. */
-  follow = $state<{ id: string; name: string } | null>(null);
+  /** Listening along with someone, or hearing a jam here. */
+  follow = $state<{ kind: 'person' | 'jam'; id: string; name: string } | null>(null);
 
   myJam = $derived(this.jams.find((j) => j.role !== 'none') ?? null);
 
@@ -90,7 +107,9 @@ class Live {
     es.addEventListener('hello', (e) => {
       const d = JSON.parse((e as MessageEvent).data);
       this.home = !!d.home;
+      if (typeof d.serverTime === 'number') skew = d.serverTime - Date.now();
       void this.report(true);
+      this.emit('hello', d);
     });
     es.addEventListener('state', (e) => {
       const d = JSON.parse((e as MessageEvent).data) as { home: boolean; people: LivePerson[]; jams: JamView[] };
@@ -101,7 +120,7 @@ class Live {
       this.followUpdate();
       this.emit('state', d as unknown as Record<string, unknown>);
     });
-    for (const ev of ['jam-command', 'jam-ended']) {
+    for (const ev of ['jam-note', 'jam-ended']) {
       es.addEventListener(ev, (e) => this.emit(ev, JSON.parse((e as MessageEvent).data)));
     }
 
@@ -115,10 +134,39 @@ class Live {
       });
     });
     this.timer = window.setInterval(() => void this.report(true), 15_000);
+    // Back from the background: reconnect if the phone dropped the connection, and tell the
+    // others what really plays now.
+    if (this.onWake) {
+      document.removeEventListener('visibilitychange', this.onWake);
+      window.removeEventListener('pageshow', this.onWake);
+    }
+    this.onWake = () => {
+      if (document.visibilityState !== 'visible' || !this.es) return;
+      if (this.es.readyState === EventSource.CLOSED) {
+        this.es = null;
+        this.stopEffects?.();
+        clearInterval(this.timer);
+        this.start();
+        return;
+      }
+      setTimeout(() => {
+        void this.report(true);
+        this.emit('wake', {});
+      }, 300); // after the player's own resync
+    };
+    document.addEventListener('visibilitychange', this.onWake);
+    window.addEventListener('pageshow', this.onWake);
     player.onTakeover = () => this.stopFollow(false);
   }
 
+  private onWake: (() => void) | null = null;
+
   stop() {
+    if (this.onWake) {
+      document.removeEventListener('visibilitychange', this.onWake);
+      window.removeEventListener('pageshow', this.onWake);
+      this.onWake = null;
+    }
     this.es?.close();
     this.es = null;
     this.connected = false;
@@ -152,58 +200,85 @@ class Live {
 
   /* ---------- listen along ---------- */
 
+  /** What the one we follow plays now. */
+  private target(): { track: Track; position: number; playing: boolean } | null {
+    const f = this.follow;
+    if (!f) return null;
+    if (f.kind === 'jam') {
+      const j = this.jams.find((x) => x.id === f.id);
+      const t = j?.state.queue[j.state.index];
+      return j && t ? { track: t, position: jamPosition(j), playing: j.state.playing } : null;
+    }
+    const p = this.people.find((x) => x.id === f.id);
+    return p?.track ? { track: p.track, position: this.positionOf(p), playing: p.playing } : null;
+  }
+
   async startFollow(p: LivePerson) {
     if (!p.track) return;
-    this.follow = { id: p.id, name: p.name };
+    await this.begin({ kind: 'person', id: p.id, name: p.name });
+  }
+
+  /** Hear a jam on this device too, in step. */
+  async followJam(j: JamView) {
+    await this.begin({ kind: 'jam', id: j.id, name: j.name });
+  }
+
+  private async begin(f: { kind: 'person' | 'jam'; id: string; name: string }) {
+    this.follow = f;
     if (player.remote) {
       // Listening along happens on this device.
-      jplayers.active && jplayers.disconnect(false);
-      cast.active && cast.stop();
+      if (jplayers.active) jplayers.disconnect(false);
+      if (cast.active) cast.stop();
     }
-    await player.playList([p.track], 0, { follow: true });
-    player.seek(this.positionOf(p));
-    this.heldByThem = !p.playing;
-    if (!p.playing) player.pause();
-    toast.show(`Listening along with ${p.name}`);
+    const t = this.target();
+    if (!t) return;
+    this.heldByThem = !t.playing;
+    await player.playList([t.track], 0, { follow: true });
+    player.seek(this.target()?.position ?? t.position);
+    if (!t.playing) player.pause();
+    toast.show(f.kind === 'jam' ? `Hearing ${f.name} here` : `Listening along with ${f.name}`);
   }
 
   stopFollow(say = true) {
     if (!this.follow) return;
-    const name = this.follow.name;
+    const f = this.follow;
     this.follow = null;
-    if (say) toast.show(`Stopped listening along with ${name}`);
+    if (say) toast.show(f.kind === 'jam' ? `Stopped hearing ${f.name} here` : `Stopped listening along with ${f.name}`);
   }
 
-  /** Keep up with the person we listen along with. */
+  /** Keep up with the one we follow. */
   private followUpdate() {
     const f = this.follow;
     if (!f) return;
-    const p = this.people.find((x) => x.id === f.id);
-    if (!p || !p.track) {
+    const t = this.target();
+    if (!t) {
       this.follow = null;
-      toast.show(`${f.name} stopped playing.`);
+      toast.show(f.kind === 'jam' ? `${f.name} has ended.` : `${f.name} stopped playing.`);
       return;
     }
-    const at = this.positionOf(p);
-    if (player.current?.id !== p.track.id) {
-      const t = p.track;
-      void player.playList([t], 0, { follow: true }).then(() => {
-        player.seek(at);
-        this.heldByThem = !p.playing;
-        if (!p.playing) player.pause();
+    if (player.current?.id !== t.track.id) {
+      const track = t.track;
+      void player.playList([track], 0, { follow: true }).then(() => {
+        const now = this.target();
+        if (now && now.track.id === track.id && now.position > 1) player.seek(now.position);
+        this.heldByThem = !t.playing;
+        if (!t.playing) player.pause();
       });
       return;
     }
     // Follow their pause and play; a pause of your own stays yours.
-    if (!p.playing && player.playing) {
+    if (!t.playing && player.playing) {
       player.pause();
       this.heldByThem = true;
-    } else if (p.playing && !player.playing && this.heldByThem) {
+    } else if (t.playing && !player.playing && this.heldByThem) {
       this.heldByThem = false;
       void player.play();
     }
-    if (player.playing && Math.abs(player.position - at) > 3) player.seek(at);
+    if (player.playing && Math.abs(player.position - t.position) > 3) player.seek(t.position);
   }
+
+  /** While following: check the drift every few seconds too (reports don't come every second). */
+  private driftTimer = typeof window !== 'undefined' ? window.setInterval(() => this.follow && this.followUpdate(), 4000) : 0;
 }
 
 export const live = new Live();

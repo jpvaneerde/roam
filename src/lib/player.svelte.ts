@@ -17,6 +17,8 @@ export interface RemoteTarget {
   setMuted(m: boolean): void;
   /** The queue changed around the current track. */
   resync(): void;
+  /** Ask the device what it plays right now (the app came back to the front). */
+  wake?(): void;
 }
 
 /** A radio: the queue never runs out; more songs like the start are added as you listen. */
@@ -153,6 +155,28 @@ class Player {
     const first = await this.radioBatch(radio, [], 15);
     if (!first.length) throw new Error('Nothing to play for this radio.');
     await this.playList(first, 0, { radio });
+  }
+
+  /** A jam changed what comes after the current song: take that, without touching what plays. */
+  replaceUpcoming(tracks: Track[]) {
+    if (this.index < 0) return;
+    this.queue = [...this.queue.slice(0, this.index + 1), ...tracks];
+    this.dropPreload();
+    this.save();
+    this.remote?.resync();
+  }
+
+  /** A jam on a JPlayer: show its queue and song (the server plays it; nothing loads here). */
+  mirror(tracks: Track[], index: number, position: number, playing: boolean) {
+    const before = this.current?.id;
+    this.queue = tracks;
+    this.index = index;
+    if (this.current && this.current.id !== before) {
+      this.reported = false;
+      this.setMetadata(this.current);
+    }
+    this.remoteState({ position, playing, buffering: false });
+    this.setMediaState();
   }
 
   /** Keep the queue going with a radio (a jam that never runs dry), or stop that. */
@@ -359,6 +383,8 @@ class Player {
 
   private attach(el: HTMLAudioElement) {
     if (this.audio && this.audio !== el) {
+      const old = this.audio;
+      old.onplay = old.onpause = old.onwaiting = old.onplaying = old.oncanplay = old.ontimeupdate = old.onended = old.onerror = null;
       this.audio.pause();
       this.audio.removeAttribute('src');
       this.audio.load();
@@ -381,6 +407,7 @@ class Player {
     el.oncanplay = () => (this.buffering = false);
     el.ontimeupdate = () => this.tick();
     el.onended = () => {
+      this.endedSeen = el.currentSrc;
       if (this.sleep?.endOfTrack) {
         this.sleep = null;
         this.playing = false;
@@ -501,8 +528,19 @@ class Player {
 
   /* ---------- a remote device (Google Cast) ---------- */
 
+  // Remote devices report every second or two; in between, the clock runs on here (smooth seek
+  // bar and lyrics).
+  private remoteBase = { pos: 0, at: 0 };
+  private remoteClock: number | undefined;
+
   attachRemote(r: RemoteTarget, resumed: boolean) {
     const wasPlaying = this.playing;
+    clearInterval(this.remoteClock);
+    this.remoteClock = window.setInterval(() => {
+      if (!this.remote || !this.playing || this.buffering || !this.remoteBase.at) return;
+      const pos = this.remoteBase.pos + (performance.now() - this.remoteBase.at) / 1000;
+      this.position = this.duration ? Math.min(pos, this.duration) : pos;
+    }, 250);
     this.audio?.pause();
     this.dropPreload();
     this.remote = r;
@@ -511,6 +549,8 @@ class Player {
 
   /** The cast session ended: carry on here, paused where it was. */
   detachRemote() {
+    clearInterval(this.remoteClock);
+    this.remoteBase = { pos: 0, at: 0 };
     this.remote = null;
     this.playing = false;
     this.buffering = false;
@@ -522,6 +562,7 @@ class Player {
   /** What the remote device reports. */
   remoteState(st: { position: number; playing: boolean; buffering: boolean }) {
     this.position = st.position;
+    this.remoteBase = { pos: st.position, at: performance.now() };
     this.playing = st.playing;
     this.buffering = st.buffering;
     this.progress();
@@ -601,7 +642,61 @@ class Player {
     }
   }
 
+  /**
+   * Make what Roam shows match what really plays. Phones pause or slow down pages in the
+   * background (screen off, another app): events can arrive late or not at all. So when the app
+   * comes back, and every few seconds, read the truth from the audio itself.
+   */
+  resync(woke = false) {
+    if (this.remote) {
+      if (woke) this.remote.wake?.();
+      return;
+    }
+    // The preloaded next song is the one playing: switch over to it.
+    if (this.next && !this.next.el.paused && this.next.el.currentTime > 0) {
+      const i = this.queue.findIndex((t, k) => k > this.index && t.id === this.next!.id);
+      if (i >= 0) {
+        const { el, info } = this.next;
+        this.next = null;
+        this.index = i;
+        this.info = info;
+        this.offset = 0;
+        this.attach(el);
+        this.reported = false;
+        if (this.current) this.setMetadata(this.current);
+      }
+    }
+    const el = this.audio;
+    if (!el || !el.getAttribute('src')) return;
+    // A song that ended while nobody was looking.
+    if (el.ended && this.current && this.endedSeen !== el.currentSrc) {
+      el.onended?.(new Event('ended'));
+      return;
+    }
+    const playing = !el.paused && !el.ended;
+    if (playing !== this.playing) {
+      this.playing = playing;
+      this.setMediaState();
+    }
+    const pos = this.offset + el.currentTime;
+    if (Number.isFinite(pos) && Math.abs(pos - this.position) > 0.5) this.position = pos;
+  }
+
+  private watching = false;
+  private endedSeen = '';
+  /** Resync when the app comes back to the front, and every few seconds. */
+  watch() {
+    if (this.watching || typeof document === 'undefined') return;
+    this.watching = true;
+    const woke = () => this.resync(true);
+    document.addEventListener('visibilitychange', () => document.visibilityState === 'visible' && woke());
+    window.addEventListener('pageshow', woke);
+    window.addEventListener('focus', woke);
+    window.setInterval(() => this.resync(), 3000);
+  }
+
   initMediaSession() {
+    this.watch();
     if (!('mediaSession' in navigator)) return;
     const ms = navigator.mediaSession;
     const set = (a: MediaSessionAction, h: MediaSessionActionHandler) => {

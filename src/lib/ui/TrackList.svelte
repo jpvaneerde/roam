@@ -2,7 +2,7 @@
   import { live } from '../live.svelte';
   import { addToJam } from '../jam.svelte';
   // In someone else's jam, songs go there; hosts' own queue is the jam.
-  const jamOn = $derived(!!live.myJam && live.myJam.role === 'member');
+  const jamOn = $derived(!!live.myJam && live.myJam.role !== 'none');
   import { time, type Track } from '../server';
   import { player } from '../player.svelte';
   import { router } from '../router.svelte';

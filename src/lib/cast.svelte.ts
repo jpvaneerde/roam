@@ -128,6 +128,16 @@ class Cast implements RemoteTarget {
     player.detachRemote();
   }
 
+  /** The app came back to the front: ask the device for its status. */
+  wake() {
+    try {
+      this.media()?.getStatus?.(null, () => this.sync(), () => {});
+    } catch {
+      /* the events will tell */
+    }
+    this.sync();
+  }
+
   /** Follow what the device reports. */
   private sync() {
     if (!this.active || !this.rp) return;

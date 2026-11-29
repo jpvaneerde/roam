@@ -80,10 +80,16 @@ Only for people with an account (no guests).
   with the phone's own address (internal DNS, or hairpin NAT: the masquerade hides it).
 - **Listen along:** play what someone else plays, in step, on your own device. Doing anything
   yourself (another song, next) ends it.
-- **Jams:** one queue everyone adds to ("Add to jam" / "Play next in jam"), playing on the host's
-  output: their device, a JPlayer or a Chromecast. The host's app plays it and is in charge; others'
-  wishes go to it over the live channel, so the host keeps Roam open. Options: who can join (home or
-  everyone), whether others may skip/pause/remove, and radio so it never runs dry.
+- **Jams:** one queue everyone adds to ("Add to jam" / "Play next in jam"), run by Roam's server:
+  the queue, what plays and the clock live there, so every device shows the same song at the same
+  moment (lyrics included), and nobody's wishes wait for anyone's phone.
+  - **On a JPlayer** (most reliable): the server plays it there itself — hands over the song, queues
+    the next one near the end, checks every 2 s. Phones can be locked or closed.
+  - **On the host's device or a Chromecast**: the host's app plays it and reports. If it goes quiet,
+    the server keeps going by the songs' lengths (marked as estimated) until it's back; "Play it
+    here" lets the host take it over on another device.
+  - Options: who can join (home or everyone), whether others may skip/pause/seek/remove, and radio
+    (server-side) so it never runs dry.
 - Under the hood: one Server-Sent Events connection per open app (`/api/live`, pings every 25 s).
 
 ## How it fits together

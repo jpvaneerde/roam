@@ -1,26 +1,73 @@
 <script lang="ts">
-  import { lyrics } from '../lyrics.svelte';
+  // Timed lyrics. By default for what plays here; the jam page passes the jam's song and position.
+  import type { Lyrics } from '../server';
+  import { cachedLyrics, fetchLyrics, lineAt } from '../lyrics.svelte';
   import { player } from '../player.svelte';
   import { session } from '../session.svelte';
+
+  let {
+    trackId = undefined,
+    position = undefined,
+    onseek = undefined,
+  }: { trackId?: string | null; position?: () => number; onseek?: ((seconds: number) => void) | null } = $props();
 
   let box: HTMLDivElement;
   let userScrolledAt = 0;
   const size = $derived(session.prefs?.lyricsSize ?? 'm');
+  const id = $derived(trackId === undefined ? (player.current?.id ?? null) : trackId);
 
+  const lyrics = $state<{ current: Lyrics | null; loading: boolean; error: string | null }>({ current: null, loading: false, error: null });
   $effect(() => {
-    void lyrics.load(player.current?.id ?? null);
+    const want = id;
+    lyrics.error = null;
+    if (!want) {
+      lyrics.current = null;
+      return;
+    }
+    const hit = cachedLyrics(want);
+    if (hit !== undefined) {
+      lyrics.current = hit;
+      lyrics.loading = false;
+      return;
+    }
+    lyrics.current = null;
+    lyrics.loading = true;
+    fetchLyrics(want)
+      .then((l) => want === id && (lyrics.current = l))
+      .catch((e) => want === id && (lyrics.error = (e as Error).message))
+      .finally(() => want === id && (lyrics.loading = false));
   });
 
-  // Keep the sung line in the middle, unless the listener is scrolling around.
+  // Where the song is now. Our own player updates many times a second; others' positions are
+  // worked out from their last report, so tick a clock for those.
+  let clock = $state(Date.now());
   $effect(() => {
-    const i = lyrics.active;
+    if (!position) return;
+    const t = setInterval(() => (clock = Date.now()), 250);
+    return () => clearInterval(t);
+  });
+  const at = $derived.by(() => {
+    void clock;
+    return position ? position() : player.position;
+  });
+  const active = $derived(lineAt(lyrics.current, at));
+
+  // Keep the sung line in the middle, unless the listener is scrolling around. A big jump (back
+  // from the background, a seek) goes there at once.
+  let lastActive = -1;
+  $effect(() => {
+    const i = active;
     if (i < 0 || !box || Date.now() - userScrolledAt < 4000) return;
     const el = box.querySelector<HTMLElement>(`[data-i="${i}"]`);
-    if (el) box.scrollTo({ top: el.offsetTop - box.clientHeight / 2 + el.clientHeight / 2, behavior: 'smooth' });
+    const far = Math.abs(i - lastActive) > 3;
+    lastActive = i;
+    if (el) box.scrollTo({ top: el.offsetTop - box.clientHeight / 2 + el.clientHeight / 2, behavior: far ? 'instant' : 'smooth' });
   });
 
   function seek(t: number) {
     userScrolledAt = 0;
+    if (onseek === null) return;
+    if (onseek) return onseek(t / 1000);
     player.seek(t / 1000);
     if (!player.playing) void player.play();
   }
@@ -48,7 +95,7 @@
   {:else if lyrics.current.lines}
     <div class="pad"></div>
     {#each lyrics.current.lines as l, i (i)}
-      <button data-i={i} class="line" class:on={i === lyrics.active} class:past={i < lyrics.active} class:gap={!l.text} onclick={() => seek(l.t)}>
+      <button data-i={i} class="line" class:on={i === active} class:past={i < active} class:gap={!l.text} onclick={() => seek(l.t)}>
         {l.text || '♪'}
       </button>
     {/each}

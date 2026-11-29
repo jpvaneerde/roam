@@ -7,6 +7,7 @@
   import { player } from '../player.svelte';
   import { session } from '../session.svelte';
   import Icon from './Icon.svelte';
+  import { jam } from '../jam.svelte';
 
   let { size = '1.2em', label = false }: { size?: string; label?: boolean } = $props();
   let open = $state(false);
@@ -14,7 +15,9 @@
   const castOn = $derived(session.site?.features.cast !== false);
   const jplayersOn = $derived(!!session.site?.jplayer?.on && (session.site.jplayer.who === 'everyone' || session.isAdmin));
   const castKind = $derived(cast.supported && (cast.available || cast.active) ? 'cast' : outputs.airplayAvailable ? 'airplay' : outputs.remoteAvailable ? 'remote' : null);
-  const elsewhere = $derived(jplayers.active?.name ?? (cast.active ? cast.device : outputs.airplayActive ? 'AirPlay' : outputs.remoteActive ? 'another device' : null));
+  // Hosting a jam on this device: "Play on" moves the jam.
+  const jamJP = $derived(jam.jam?.output.kind === 'jplayer' ? jam.jam.output : null);
+  const elsewhere = $derived(jamJP?.name ?? jplayers.active?.name ?? (cast.active ? cast.device : outputs.airplayActive ? 'AirPlay' : outputs.remoteActive ? 'another device' : null));
   const show = $derived(jplayersOn || (castOn && (castKind || elsewhere)));
   const title = $derived(elsewhere ? `Playing on ${elsewhere}` : 'Play on…');
 
@@ -25,6 +28,10 @@
 
   function here() {
     open = false;
+    if (jamJP && jam.jam) {
+      void jam.toHere();
+      return;
+    }
     if (jplayers.active) {
       const at = player.position;
       const wasPlaying = player.playing;
@@ -37,11 +44,17 @@
   async function pick(p: JPlayerInfo) {
     open = false;
     if (cast.active) cast.stop();
+    if (jam.jam) {
+      if (jplayers.active) jplayers.disconnect(false);
+      await jam.toJPlayer(p.id);
+      return;
+    }
     await jplayers.connect(p);
   }
 
-  function other() {
+  async function other() {
     open = false;
+    if (jamJP && jam.jam) await jam.toHere();
     if (jplayers.active) jplayers.disconnect(true);
     if (castKind === 'cast') void cast.choose();
     else if (castKind === 'airplay') showAirPlay(player.audioElement);
@@ -68,7 +81,7 @@
         {#if jplayersOn}
           {#if jplayers.error}<p class="err">{jplayers.error}</p>{/if}
           {#each jplayers.list as p (p.id)}
-            <button role="menuitem" class:on={jplayers.active?.id === p.id} disabled={!p.online} onclick={() => pick(p)}>
+            <button role="menuitem" class:on={(jamJP?.id ?? jplayers.active?.id) === p.id} disabled={!p.online} onclick={() => pick(p)}>
               <Icon name="speaker" />
               <span class="txt">
                 <strong>{p.name}</strong>
@@ -78,7 +91,7 @@
                   {:else}{p.room && p.room !== p.name ? p.room : 'JPlayer'}{/if}
                 </small>
               </span>
-              {#if jplayers.active?.id === p.id}<Icon name="check" />{/if}
+              {#if (jamJP?.id ?? jplayers.active?.id) === p.id}<Icon name="check" />{/if}
             </button>
           {/each}
           {#if !jplayers.list.length && !jplayers.error}<p class="muted small pad">Looking for JPlayers…</p>{/if}

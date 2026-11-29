@@ -12,7 +12,7 @@ import { admin, invites } from './routes/admin.ts';
 import { mixes } from './routes/mixes.ts';
 import { jplayers } from './routes/jplayers.ts';
 import { live } from './routes/live.ts';
-import { JamError } from './live.ts';
+import { JamError } from './jams.ts';
 import { JPlayerError } from './jplayers.ts';
 import { PlexError } from './sources/plex.ts';
 import { settings } from './settings.ts';
