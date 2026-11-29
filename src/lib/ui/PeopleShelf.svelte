@@ -27,7 +27,6 @@
   <section class="section">
     <div class="section-head">
       <h2>{live.home ? 'Listening at home' : 'Listening now'}</h2>
-      <a href="/jam" onclick={router.link}>{live.myJam ? 'Your jam' : 'Start a jam'}</a>
     </div>
     <div class="shelf">
       {#each openJams as j (j.id)}

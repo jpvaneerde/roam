@@ -12,6 +12,7 @@
   import { playMix, playRules } from '../lib/actions';
   import MixCard from '../lib/ui/MixCard.svelte';
   import PeopleShelf from '../lib/ui/PeopleShelf.svelte';
+  import { live } from '../lib/live.svelte';
   import type { Mix } from '../lib/server';
 
   let data = $state<{ recentlyAdded: Album[]; recentlyPlayed: Album[] } | null>(null);
@@ -41,7 +42,12 @@
   <div>
     <h1>{greeting}, {session.user?.name.split(' ')[0]}</h1>
   </div>
-  <button class="btn primary" onclick={shuffleLibrary}><Icon name="shuffle" /> Shuffle everything</button>
+  <div class="row-gap">
+    {#if session.site?.social?.enabled}
+      <a class="btn" href={live.myJam ? `/jam/${live.myJam.id}` : '/jam'} onclick={router.link}><Icon name="jam" /> {live.myJam ? live.myJam.name : 'Start a jam'}</a>
+    {/if}
+    <button class="btn primary" onclick={shuffleLibrary}><Icon name="shuffle" /> Shuffle everything</button>
+  </div>
 </div>
 
 {#if session.prefs?.savedViews.length}
