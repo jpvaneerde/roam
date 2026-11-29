@@ -19,7 +19,8 @@ import './db.ts';
 
 const app = new Hono();
 
-app.get('/healthz', (c) => c.text('ok\n'));
+// GET for probes; HEAD too (curl -I), which otherwise answered 500.
+app.on(['GET', 'HEAD'], '/healthz', (c) => (c.req.method === 'HEAD' ? c.body(null, 200, { 'Content-Type': 'text/plain' }) : c.text('ok\n')));
 
 app.use('*', async (c, next) => {
   await next();
