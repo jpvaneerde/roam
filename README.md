@@ -69,6 +69,23 @@ Filters are sent to Plex as its own filter fields (`genre=`, `decade=`, `year>>=
 They are tested against the mock server; if one behaves oddly on a real Plex, the mapping is in
 `server/sources/plex.ts` (`FIELDS`).
 
+## Listening together
+
+Only for people with an account (no guests).
+
+- **Who's listening:** Home shows what others play right now. Everyone picks in Settings who sees
+  that: *people at home, when both are at home* (default), *everyone*, or *nobody*. "At home" means
+  the app connects from one of the admin's **home networks** (Admin → Features, e.g.
+  `192.168.1.0/24`), read from `X-Forwarded-For`. At home, roam.jplay.cloud must reach the cluster
+  with the phone's own address (internal DNS, or hairpin NAT: the masquerade hides it).
+- **Listen along:** play what someone else plays, in step, on your own device. Doing anything
+  yourself (another song, next) ends it.
+- **Jams:** one queue everyone adds to ("Add to jam" / "Play next in jam"), playing on the host's
+  output: their device, a JPlayer or a Chromecast. The host's app plays it and is in charge; others'
+  wishes go to it over the live channel, so the host keeps Roam open. Options: who can join (home or
+  everyone), whether others may skip/pause/remove, and radio so it never runs dry.
+- Under the hood: one Server-Sent Events connection per open app (`/api/live`, pings every 25 s).
+
 ## How it fits together
 
 ```

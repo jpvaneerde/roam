@@ -34,6 +34,8 @@ export const DEFAULT_PREFS = {
   /** Open the lyrics next to the turntable whenever a track has them. */
   lyricsOpen: false,
   lyricsSize: 'm' as 's' | 'm' | 'l',
+  /** Who sees what I'm playing: nobody, people at home (when I'm at home too), or everyone with an account. */
+  share: 'home' as 'off' | 'home' | 'always',
   /** Filtered/sorted browse pages saved by name (shown on Home). */
   savedViews: [] as { name: string; path: string }[],
 };
@@ -51,6 +53,7 @@ const ONE_OF: Partial<Record<keyof Prefs, readonly string[]>> = {
   mobileQuality: ['', ...QUALITIES],
   nowPlaying: ['turntable', 'cover'],
   lyricsSize: ['s', 'm', 'l'],
+  share: ['off', 'home', 'always'],
 };
 
 export function cleanPrefs(input: unknown): Prefs {

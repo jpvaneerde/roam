@@ -5,6 +5,7 @@ import { all, get, now, run } from '../db.ts';
 import { INVITE_DAYS, PUBLIC_URL, googleProvider, microsoftProvider } from '../config.ts';
 import { checkDiscovery, redirectUri } from '../oidc.ts';
 import { listPlayers } from '../jplayers.ts';
+import { refresh as refreshLive } from '../live.ts';
 import { adminView, settings, updateSettings } from '../settings.ts';
 import { checkPin, createPin, listServers, PlexSource } from '../sources/plex.ts';
 import { forgetLibraries } from './library.ts';
@@ -23,6 +24,7 @@ admin.patch('/settings', async (c) => {
   try {
     const next = updateSettings(await c.req.json());
     forgetLibraries();
+    refreshLive(); // the home networks may have changed
     return c.json({ settings: adminView(next) });
   } catch (e) {
     throw bad((e as Error).message);

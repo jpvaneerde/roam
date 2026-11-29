@@ -21,6 +21,9 @@
   import MixBuilder from './pages/MixBuilder.svelte';
   import Settings from './pages/Settings.svelte';
   import Admin from './pages/Admin.svelte';
+  import Jam from './pages/Jam.svelte';
+  import { live } from './lib/live.svelte';
+  import './lib/jam.svelte';
 
   let booting = $state(true);
   const PUBLIC = ['/login', '/register'];
@@ -59,7 +62,8 @@
           if (session.site?.jplayer?.on) void jplayers.resume();
         });
         if (session.site?.features.cast !== false) cast.init();
-      }
+        if (session.site?.social?.enabled) live.start();
+      } else live.stop();
     });
   });
 
@@ -133,6 +137,8 @@
       <Mixes />
     {:else if seg[1] === 'mix' && seg[2] && session.site?.features.mixes !== false}
       {#key router.path + router.query.get('preset')}<MixBuilder id={seg[2] === 'new' ? null : seg[2]} />{/key}
+    {:else if seg[1] === 'jam' && session.site?.social?.enabled}
+      {#key seg[2]}<Jam id={seg[2] || null} />{/key}
     {:else if router.path === '/search'}
       <Search />
     {:else if router.path === '/settings'}

@@ -11,6 +11,8 @@ import { library } from './routes/library.ts';
 import { admin, invites } from './routes/admin.ts';
 import { mixes } from './routes/mixes.ts';
 import { jplayers } from './routes/jplayers.ts';
+import { live } from './routes/live.ts';
+import { JamError } from './live.ts';
 import { JPlayerError } from './jplayers.ts';
 import { PlexError } from './sources/plex.ts';
 import { settings } from './settings.ts';
@@ -48,12 +50,14 @@ app.route('/api/admin', admin);
 app.route('/api/invites', invites);
 app.route('/api/mixes', mixes);
 app.route('/api/jplayers', jplayers);
+app.route('/api/live', live);
 app.route('/api', library);
 app.all('/api/*', (c) => c.json({ error: 'Not found' }, 404));
 
 app.onError((err, c) => {
   if (err instanceof HTTPException) return c.json({ error: err.message }, err.status);
   if (err instanceof PlexError) return c.json({ error: err.message }, err.status as 400 | 404 | 502);
+  if (err instanceof JamError) return c.json({ error: err.message }, err.status as 400 | 403 | 404 | 409);
   if (err instanceof JPlayerError) return c.json({ error: err.message }, err.status as 400 | 404 | 409 | 502);
   if (err instanceof SyntaxError) return c.json({ error: 'Invalid JSON.' }, 400);
   if ((err as Error).name === 'AbortError') return c.body(null, 499 as 400);

@@ -192,6 +192,19 @@
     <label class="check"><input type="checkbox" checked={p.rememberQueue} onchange={(e) => set({ rememberQueue: e.currentTarget.checked })} /><span>Remember my queue<small class="muted">Pick up where you left off, on any device.</small></span></label>
     <label class="check"><input type="checkbox" checked={p.shortcuts} onchange={(e) => set({ shortcuts: e.currentTarget.checked })} /><span>Keyboard shortcuts<small class="muted"><kbd>Space</kbd> play/pause · <kbd>←</kbd><kbd>→</kbd> 10 s · <kbd>Shift</kbd>+<kbd>←</kbd><kbd>→</kbd> track · <kbd>M</kbd> mute · <kbd>/</kbd> search</small></span></label>
 
+    {#if session.site?.social?.enabled}
+      <h2 class="sp">Listening together</h2>
+      <label class="field">
+        <span>Who sees what I play</span>
+        <select value={p.share} onchange={(e) => set({ share: e.currentTarget.value as Prefs['share'] })}>
+          <option value="home">People at home, when we're both at home</option>
+          <option value="always">Everyone with an account</option>
+          <option value="off">Nobody</option>
+        </select>
+        <small class="muted">They can then listen along. Jams are separate: you choose who can join each one.</small>
+      </label>
+    {/if}
+
     <h2 class="sp">Browsing</h2>
     <label class="field">
       <span>Start page</span>

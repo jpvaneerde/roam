@@ -1,4 +1,8 @@
 <script lang="ts">
+  import { live } from '../live.svelte';
+  import { addToJam } from '../jam.svelte';
+  // In someone else's jam, songs go there; hosts' own queue is the jam.
+  const jamOn = $derived(!!live.myJam && live.myJam.role === 'member');
   import { time, type Track } from '../server';
   import { player } from '../player.svelte';
   import { router } from '../router.svelte';
@@ -49,6 +53,8 @@
         bind:open={() => menuFor === t.id + ':' + i, (v) => (menuFor = v ? t.id + ':' + i : null)}
         label="More for {t.title}"
         items={[
+          { label: `Play next in ${live.myJam?.name}`, icon: 'jam', hidden: !jamOn, run: () => addToJam([t], 'next') },
+          { label: `Add to ${live.myJam?.name}`, icon: 'jam', hidden: !jamOn, run: () => addToJam([t], 'end') },
           { label: 'Play next', icon: 'playnext', run: () => { player.playNext([t]); toast.show(`“${t.title}” plays next`); } },
           { label: 'Add to queue', icon: 'queue', run: () => { player.enqueue([t]); toast.show(`Added “${t.title}” to the queue`); } },
           { label: 'Start radio', icon: 'radio', hidden: session.site?.features.mixes === false, run: () => trackRadio(t) },

@@ -59,6 +59,8 @@ class Player {
   /** Sleep timer: stop at this time, or at the end of the track. */
   sleep = $state<{ until: number | null; endOfTrack: boolean } | null>(null);
   remote: RemoteTarget | null = null;
+  /** Called when the listener starts something themselves (ends "listen along"). */
+  onTakeover: (() => void) | null = null;
   /** Open the now-playing view with this beside it (set just before expanding). */
   openSide: 'queue' | 'lyrics' | null = null;
 
@@ -87,8 +89,9 @@ class Player {
   /* ---------- starting things ---------- */
 
   /** Play a list of tracks, starting at `start`. Stops a radio. */
-  async playList(tracks: Track[], start = 0, opts: { shuffle?: boolean; radio?: Radio } = {}) {
+  async playList(tracks: Track[], start = 0, opts: { shuffle?: boolean; radio?: Radio; follow?: boolean } = {}) {
     if (!tracks.length) return;
+    if (!opts.follow) this.onTakeover?.();
     this.radio = opts.radio ?? null;
     if (this.radio) this.repeat = 'off';
     this.queue = [...tracks];
@@ -150,6 +153,13 @@ class Player {
     const first = await this.radioBatch(radio, [], 15);
     if (!first.length) throw new Error('Nothing to play for this radio.');
     await this.playList(first, 0, { radio });
+  }
+
+  /** Keep the queue going with a radio (a jam that never runs dry), or stop that. */
+  setRadio(radio: Radio | null) {
+    this.radio = radio;
+    if (radio) this.repeat = 'off';
+    this.save();
   }
 
   stopRadio() {
@@ -234,6 +244,7 @@ class Player {
 
   async nextTrack(auto = false) {
     if (!this.queue.length) return;
+    if (!auto) this.onTakeover?.();
     if (auto && this.repeat === 'one') return this.load(0, true);
     if (this.index >= this.queue.length - 1 && this.radio) await this.refill();
     if (this.index < this.queue.length - 1) this.index++;
@@ -247,6 +258,7 @@ class Player {
   }
 
   async prevTrack() {
+    this.onTakeover?.();
     if (this.position > 3 || this.index === 0) return this.seek(0);
     this.index--;
     await this.load(0, true);

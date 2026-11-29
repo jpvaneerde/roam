@@ -89,7 +89,9 @@ export function transcode(file: TrackFile, p: Extract<Plan, { mode: 'transcode' 
   const ff = spawn(FFMPEG, args, { stdio: ['ignore', 'pipe', 'pipe'] });
   running++;
   let done = false;
+  let gone = false; // the listener left
   const stop = () => {
+    gone = true;
     if (!done) {
       done = true;
       running--;
@@ -109,8 +111,16 @@ export function transcode(file: TrackFile, p: Extract<Plan, { mode: 'transcode' 
 
   const body = new ReadableStream<Uint8Array>({
     start(controller) {
+      // The listener may be gone (skipped, closed the app) while ffmpeg still writes: then stop it,
+      // never write into the closed stream (that would take the whole server down).
       ff.stdout.on('data', (chunk: Buffer) => {
-        controller.enqueue(new Uint8Array(chunk));
+        if (gone) return;
+        try {
+          controller.enqueue(new Uint8Array(chunk));
+        } catch {
+          stop();
+          return;
+        }
         if ((controller.desiredSize ?? 1) <= 0) ff.stdout.pause();
       });
       ff.stdout.on('end', () => {
@@ -123,7 +133,13 @@ export function transcode(file: TrackFile, p: Extract<Plan, { mode: 'transcode' 
       ff.on('exit', (code) => {
         if (code && code !== 255 && errText) console.warn(`ffmpeg exited ${code}: ${errText.trim()}`);
       });
-      ff.on('error', (e) => controller.error(e));
+      ff.on('error', (e) => {
+        try {
+          controller.error(e);
+        } catch {
+          /* already closed */
+        }
+      });
     },
     pull() {
       ff.stdout.resume();

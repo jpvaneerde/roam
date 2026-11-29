@@ -11,6 +11,7 @@
   import { describe, presetRules, PRESETS } from '../lib/mixes';
   import { playMix, playRules } from '../lib/actions';
   import MixCard from '../lib/ui/MixCard.svelte';
+  import PeopleShelf from '../lib/ui/PeopleShelf.svelte';
   import type { Mix } from '../lib/server';
 
   let data = $state<{ recentlyAdded: Album[]; recentlyPlayed: Album[] } | null>(null);
@@ -50,6 +51,8 @@
     {/each}
   </nav>
 {/if}
+
+<PeopleShelf />
 
 {#if error}
   <p class="notice error">{error}</p>

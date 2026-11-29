@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { live } from '../lib/live.svelte';
+  import { addToJam } from '../lib/jam.svelte';
   import { untrack } from 'svelte';
   import { api, time, type Album, type Track } from '../lib/server';
   import { router } from '../lib/router.svelte';
@@ -57,6 +59,8 @@
         <button class="btn big" onclick={() => player.playList(tracks, 0, { shuffle: true })}><Icon name="shuffle" /> Shuffle</button>
         <More
           items={[
+            { label: `Play next in ${live.myJam?.name}`, icon: 'jam', hidden: live.myJam?.role !== 'member', run: () => addToJam(tracks, 'next') },
+            { label: `Add to ${live.myJam?.name}`, icon: 'jam', hidden: live.myJam?.role !== 'member', run: () => addToJam(tracks, 'end') },
             { label: 'Play next', icon: 'playnext', run: () => albumNext(album!) },
             { label: 'Add to queue', icon: 'queue', run: () => albumToQueue(album!) },
             { label: 'Album radio', icon: 'radio', hidden: session.site?.features.mixes === false, run: () => albumRadio(album!) },

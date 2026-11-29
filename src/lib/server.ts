@@ -61,6 +61,7 @@ export interface Prefs {
   shortcuts: boolean;
   library: string;
   lyricsOpen: boolean;
+  share: 'off' | 'home' | 'always';
   lyricsSize: 's' | 'm' | 'l';
   savedViews: { name: string; path: string }[];
 }
@@ -77,6 +78,7 @@ export interface Site {
   features: { search: boolean; recentlyPlayed: boolean; turntable: boolean; lyrics: boolean; browseSongs: boolean; genres: boolean; mixes: boolean; cast: boolean };
   lyrics: { lrclib: boolean };
   jplayer?: { on: boolean; who: 'admins' | 'everyone' };
+  social?: { enabled: boolean };
   access: { usersCanInvite: boolean };
   configured: boolean;
 }
@@ -143,6 +145,8 @@ export interface Track {
   rating?: number | null;
   /** Why a mix or radio picked it. */
   why?: string;
+  /** Who added it to a jam. */
+  by?: { id: string; name: string } | null;
 }
 
 export interface Page<T> {

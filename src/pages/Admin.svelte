@@ -18,6 +18,7 @@
     };
     features: { search: boolean; recentlyPlayed: boolean; turntable: boolean; lyrics: boolean; browseSongs: boolean; genres: boolean; mixes: boolean; cast: boolean };
     lyrics: { lrclib: boolean };
+    social: { enabled: boolean; homeNetworks: string };
   }
   interface UserRow {
     id: string;
@@ -424,7 +425,14 @@
     <h3>Lyrics</h3>
     <label class="check"><input type="checkbox" bind:checked={s.features.lyrics} /><span>Show lyrics<small class="muted">From Plex: <code>.lrc</code>/<code>.txt</code> files next to the songs (what LyricSync makes), embedded lyrics, or Plex's own lyrics. Timed lyrics follow the music.</small></span></label>
     <label class="check"><input type="checkbox" bind:checked={s.lyrics.lrclib} disabled={!s.features.lyrics} /><span>Look up missing lyrics at LRCLIB<small class="muted">Free online lyrics database (lrclib.net). Sends the artist, title, album and length of songs without lyrics there; answers are kept, so each song is looked up once.</small></span></label>
-    <div><button class="btn primary" onclick={() => save(['features', 'access', 'lyrics'])} disabled={busy}>Save</button></div>
+    <h3>Listening together</h3>
+    <label class="check"><input type="checkbox" bind:checked={s.social.enabled} /><span>See what others play, listen along and jam<small class="muted">Only people with an account. Everyone chooses in Settings who sees what they play (by default: people at home, when both are at home).</small></span></label>
+    <label class="field">
+      <span>Home networks</span>
+      <input bind:value={s.social.homeNetworks} disabled={!s.social.enabled} placeholder="192.168.1.0/24" spellcheck="false" />
+      <small class="muted">An app counts as “at home” when it connects from one of these (IPv4 ranges, comma separated). For that, the address Roam sees must be the local one: at home, roam.jplay.cloud should reach the cluster directly (internal DNS or hairpin NAT that keeps the source address). Roam reads it from <code>X-Forwarded-For</code>.</small>
+    </label>
+    <div><button class="btn primary" onclick={() => save(['features', 'access', 'lyrics', 'social'])} disabled={busy}>Save</button></div>
   </section>
 {:else if tab === 'signin'}
   <section class="card pad">

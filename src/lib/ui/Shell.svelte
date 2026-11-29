@@ -9,6 +9,7 @@
   import PlayerBar from './PlayerBar.svelte';
   import NowPlaying from './NowPlaying.svelte';
   import Toast from './Toast.svelte';
+  import LiveBand from './LiveBand.svelte';
 
   let { children }: { children: Snippet } = $props();
 
@@ -71,6 +72,7 @@
     </div>
   </header>
   <main>
+    <LiveBand />
     {@render children()}
   </main>
   <nav aria-label="Main" class="tabbar">

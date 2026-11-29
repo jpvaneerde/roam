@@ -24,6 +24,7 @@ import { all, get, now, run, tx } from '../db.ts';
 import { authorizationUrl, finish, newFlow, provider, publicProviders } from '../oidc.ts';
 import { ADMIN_EMAIL } from '../config.ts';
 import { cleanPrefs, parsePrefs } from '../prefs.ts';
+import { forgetUser, refresh as refreshLive } from '../live.ts';
 import { publicView } from '../settings.ts';
 
 export const auth = new Hono<Env>();
@@ -110,6 +111,8 @@ me.patch('/', async (c) => {
   if (b.prefs !== undefined) {
     const prefs = cleanPrefs({ ...parsePrefs(u.prefs), ...b.prefs });
     run('UPDATE users SET prefs = ? WHERE id = ?', JSON.stringify(prefs), u.id);
+    forgetUser(u.id); // "who sees what I play" takes effect right away
+    refreshLive();
   }
   return c.json({ user: publicUser(get<User>('SELECT * FROM users WHERE id = ?', u.id)!) });
 });

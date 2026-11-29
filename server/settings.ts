@@ -49,6 +49,12 @@ export const DEFAULTS = {
     /** Anyone may invite others (otherwise only admins). */
     usersCanInvite: true,
   },
+  /** Listening together: who's playing what, listen along, and jams. */
+  social: {
+    enabled: true,
+    /** Addresses that count as "at home" (comma-separated IPv4 ranges). Includes the Back To Home VPN. */
+    homeNetworks: '192.168.0.0/16',
+  },
   /** Your JPlayer speakers (github.com/jpvaneerde/jplayer): Roam finds them through the hub. */
   jplayer: {
     /** The JPlayer hub, e.g. https://home.jplay.cloud or http://192.168.1.x:8090 ('' = off). */
@@ -120,6 +126,14 @@ function validate(s: Settings): Settings {
   s.plex.url = s.plex.url.trim().replace(/\/+$/, '');
   if (s.plex.url && !/^https?:\/\/[^\s/]+/i.test(s.plex.url)) throw new Error('The Plex address must start with http:// or https://');
   s.plex.token = s.plex.token.trim();
+  s.social.homeNetworks = s.social.homeNetworks
+    .split(/[\s,]+/)
+    .filter(Boolean)
+    .map((r) => {
+      if (!/^\d{1,3}(\.\d{1,3}){3}(\/\d{1,2})?$/.test(r)) throw new Error(`"${r}" isn't an address range like 192.168.1.0/24.`);
+      return r;
+    })
+    .join(', ');
   s.jplayer.hubUrl = s.jplayer.hubUrl.trim().replace(/\/+$/, '');
   if (s.jplayer.hubUrl && !/^https?:\/\/[^\s/]+/i.test(s.jplayer.hubUrl)) throw new Error('The hub address must start with http:// or https://');
   if (!['admins', 'everyone'].includes(s.jplayer.who)) s.jplayer.who = 'admins';
@@ -217,6 +231,7 @@ export function publicView(s = settings()) {
     access: s.access,
     lyrics: { lrclib: s.lyrics.lrclib },
     jplayer: { on: !!s.jplayer.hubUrl, who: s.jplayer.who },
+    social: { enabled: s.social.enabled },
     configured: !!(s.plex.url && s.plex.token),
   };
 }
